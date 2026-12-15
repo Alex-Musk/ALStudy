@@ -1,0 +1,236 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Security Context:
+    //   UIT GPA Manager is a personal single-user application running
+    //   directly from index.html without Firebase Auth / login.
+    //   Read and write access to the two application collections below
+    //   is explicitly permitted without authentication, guarded by strict
+    //   schema, type, enum, range, and size validation. All other
+    //   collections and nested subcollections are denied by default.
+    //
+    // Collection: uit_gpa_data
+    // Document ID: {docId} (e.g., "default", "main")
+    // Fields:
+    //   - schemaVersion: int (required, > 0 && <= 1000) - Data schema version
+    //   - updatedAt: string (required, 1..64 chars) - ISO 8601 timestamp
+    //   - semesters: list (required, 0..100 items) - List of Semester objects
+    //   - courses: list (required, 0..500 items) - List of Course objects
+    //   - settings: map (required) - AppSettings object:
+    //       - defaultWeightScale: number (required, > 0 && <= 1000)
+    //       - roundingBeforeConversion: string (required, 'none' | '1_decimal' | '2_decimals')
+    //       - displayDecimals: int (optional, 1..4)
+    //       - retakePolicy: string (required, 'highest' | 'latest' | 'average')
+    //       - conversionTable: list (required, 1..50 items)
+    //       - classifications: list (required, 1..50 items)
+    //       - targetCumulativeGpa: number (required, 0..4)
+    //       - targetSemesterGpa: number (required, 0..4)
+    //       - targetTotalCredits: number (required, 0..300)
+    //
+    // Collection: uit_gpa_backups
+    // Document ID: {backupId} (immutable backup snapshots)
+    // Fields:
+    //   - createdAt: string (required, 1..64 chars) - ISO 8601 timestamp
+    //   - label: string (required, 0..120 chars) - Backup label
+    //   - sizeBytes: number (required, 0..5000000) - Snapshot payload size in bytes
+    //   - filename: string (optional, 1..255 chars) - Optional backup filename
+    //   - data: map (required) - AppData snapshot:
+    //       - schemaVersion: int (required, > 0 && <= 1000)
+    //       - updatedAt: string (optional, 1..64 chars)
+    //       - semesters: list (required, 0..100 items)
+    //       - courses: list (required, 0..500 items)
+    //       - settings: map (required, validated AppSettings fields if present)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    function hasRequiredFields(mapData, fields) {
+      return mapData.keys().hasAll(fields);
+    }
+
+    function hasOnlyAllowedFields(mapData, fields) {
+      return mapData.keys().hasOnly(fields);
+    }
+
+    function isValidString(val, minLen, maxLen) {
+      return val is string && val.size() >= minLen && val.size() <= maxLen;
+    }
+
+    function isValidOptionalString(mapData, field, minLen, maxLen) {
+      return !(field in mapData) || isValidString(mapData[field], minLen, maxLen);
+    }
+
+    function isValidList(val, minSize, maxSize) {
+      return val is list && val.size() >= minSize && val.size() <= maxSize;
+    }
+
+    function isValidNumberRange(val, minVal, maxVal) {
+      return val is number && val >= minVal && val <= maxVal;
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    // Validates allowed keys and field types/ranges inside AppSettings.
+    // Reused for both strict AppData validation and backup snapshot validation.
+    function isValidSettingsShape(settings) {
+      return settings is map &&
+             hasOnlyAllowedFields(settings, [
+               'defaultWeightScale',
+               'roundingBeforeConversion',
+               'displayDecimals',
+               'retakePolicy',
+               'conversionTable',
+               'classifications',
+               'targetCumulativeGpa',
+               'targetSemesterGpa',
+               'targetTotalCredits'
+             ]) &&
+             (!('defaultWeightScale' in settings) ||
+               (settings.defaultWeightScale is number &&
+                settings.defaultWeightScale > 0 &&
+                settings.defaultWeightScale <= 1000)) &&
+             (!('roundingBeforeConversion' in settings) ||
+               (settings.roundingBeforeConversion is string &&
+                settings.roundingBeforeConversion in ['none', '1_decimal', '2_decimals'])) &&
+             (!('displayDecimals' in settings) ||
+               (settings.displayDecimals is int &&
+                settings.displayDecimals >= 1 &&
+                settings.displayDecimals <= 4)) &&
+             (!('retakePolicy' in settings) ||
+               (settings.retakePolicy is string &&
+                settings.retakePolicy in ['highest', 'latest', 'average'])) &&
+             (!('conversionTable' in settings) ||
+               isValidList(settings.conversionTable, 1, 50)) &&
+             (!('classifications' in settings) ||
+               isValidList(settings.classifications, 1, 50)) &&
+             (!('targetCumulativeGpa' in settings) ||
+               isValidNumberRange(settings.targetCumulativeGpa, 0, 4)) &&
+             (!('targetSemesterGpa' in settings) ||
+               isValidNumberRange(settings.targetSemesterGpa, 0, 4)) &&
+             (!('targetTotalCredits' in settings) ||
+               isValidNumberRange(settings.targetTotalCredits, 0, 300));
+    }
+
+    // Strict AppSettings validator requiring all core settings fields.
+    function isValidSettings(settings) {
+      return isValidSettingsShape(settings) &&
+             hasRequiredFields(settings, [
+               'defaultWeightScale',
+               'roundingBeforeConversion',
+               'retakePolicy',
+               'conversionTable',
+               'classifications',
+               'targetCumulativeGpa',
+               'targetSemesterGpa',
+               'targetTotalCredits'
+             ]);
+    }
+
+    // Validator for /uit_gpa_data/{docId} (enforced on BOTH create and update).
+    function isValidGpaData(data) {
+      return hasRequiredFields(data, [
+               'schemaVersion',
+               'updatedAt',
+               'semesters',
+               'courses',
+               'settings'
+             ]) &&
+             hasOnlyAllowedFields(data, [
+               'schemaVersion',
+               'updatedAt',
+               'semesters',
+               'courses',
+               'settings'
+             ]) &&
+             data.schemaVersion is int &&
+             data.schemaVersion > 0 &&
+             data.schemaVersion <= 1000 &&
+             isValidString(data.updatedAt, 1, 64) &&
+             isValidList(data.semesters, 0, 100) &&
+             isValidList(data.courses, 0, 500) &&
+             isValidSettings(data.settings);
+    }
+
+    // Validator for the nested AppData snapshot inside /uit_gpa_backups/{backupId}.
+    function isValidBackupDataPayload(payload) {
+      return payload is map &&
+             hasRequiredFields(payload, [
+               'schemaVersion',
+               'semesters',
+               'courses',
+               'settings'
+             ]) &&
+             hasOnlyAllowedFields(payload, [
+               'schemaVersion',
+               'updatedAt',
+               'semesters',
+               'courses',
+               'settings'
+             ]) &&
+             payload.schemaVersion is int &&
+             payload.schemaVersion > 0 &&
+             payload.schemaVersion <= 1000 &&
+             isValidOptionalString(payload, 'updatedAt', 1, 64) &&
+             isValidList(payload.semesters, 0, 100) &&
+             isValidList(payload.courses, 0, 500) &&
+             isValidSettingsShape(payload.settings);
+    }
+
+    // Validator for /uit_gpa_backups/{backupId} on create.
+    function isValidBackup(backup) {
+      return hasRequiredFields(backup, [
+               'createdAt',
+               'label',
+               'sizeBytes',
+               'data'
+             ]) &&
+             hasOnlyAllowedFields(backup, [
+               'createdAt',
+               'label',
+               'sizeBytes',
+               'data',
+               'filename'
+             ]) &&
+             isValidString(backup.createdAt, 1, 64) &&
+             isValidString(backup.label, 0, 120) &&
+             isValidNumberRange(backup.sizeBytes, 0, 5000000) &&
+             isValidOptionalString(backup, 'filename', 1, 255) &&
+             isValidBackupDataPayload(backup.data);
+    }
+
+    // ===============================================================
+    // Collection Rules
+    // ===============================================================
+
+    // Primary GPA dataset for personal app running directly from index.html (no Auth)
+    match /uit_gpa_data/{docId} {
+      allow read: if true;
+      allow create, update: if isValidGpaData(request.resource.data);
+      allow delete: if false;
+    }
+
+    // Immutable backup snapshots (read, create, delete allowed; update denied)
+    match /uit_gpa_backups/{backupId} {
+      allow read: if true;
+      allow create: if isValidBackup(request.resource.data);
+      allow update: if false;
+      allow delete: if true;
+    }
+
+    // Default deny all other collections and nested subcollections
+    match /{document=**} {
+      allow read, write: if false;
+    }
+  }
+}

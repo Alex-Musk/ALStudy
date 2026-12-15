@@ -1,0 +1,292 @@
+@font-face {
+  font-family: 'Playpen Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(../../public/assets/fonts/playpen-sans-vietnamese-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0102-0103,U+0110-0111,U+0128-0129,U+0168-0169,U+01A0-01A1,U+01AF-01B0,U+0300-0301,U+0303-0304,U+0308-0309,U+0323,U+0329,U+1EA0-1EF9,U+20AB;
+}
+@font-face {
+  font-family: 'Playpen Sans Variable';
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 800;
+  src: url(../../public/assets/fonts/playpen-sans-latin-wght-normal.woff2) format('woff2-variations');
+  unicode-range: U+0000-00FF,U+0131,U+0152-0153,U+02BB-02BC,U+02C6,U+02DA,U+02DC,U+0304,U+0308,U+0329,U+2000-206F,U+20AC,U+2122,U+2191,U+2193,U+2212,U+2215,U+FEFF,U+FFFD;
+}
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+:root {
+  --bg-main: #F2F7F4;
+  --bg-sidebar: #E3F4EC;
+  --bg-card: #FFFFFF;
+  --bg-input: #F6FBF8;
+  --border-color: #C8DED0;
+  --text-primary: #0F291E;
+  --text-secondary: #3F5C4F;
+  --color-primary: #1A7C58;
+  --color-primary-hover: #136345;
+  --color-focus-ring: #1A7C58;
+  --scrollbar-thumb: #C8DED0;
+  --scrollbar-track: #F2F7F4;
+
+  color-scheme: light;
+  accent-color: #1A7C58;
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+}
+
+@supports not (scrollbar-color: auto) {
+  * {
+    scrollbar-width: auto;
+  }
+
+  ::-webkit-scrollbar {
+    width: 10px;
+    height: 10px;
+  }
+
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 5px;
+  }
+
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+}
+
+body {
+  background-color: #F2F7F4;
+  color: #0F291E;
+  font-family: 'Playpen Sans Variable', system-ui, -apple-system, sans-serif;
+  margin: 0;
+}
+
+/* Native modal dialog enhancements per modern-web-guidance */
+dialog:modal {
+  overscroll-behavior: contain;
+  background-color: #FFFFFF;
+  color: #0F291E;
+  border: 1px solid #C8DED0;
+  border-radius: 0.75rem;
+  padding: 0;
+  max-width: min(92vw, 42rem);
+  width: 100%;
+  box-shadow: 0 20px 45px rgba(0, 0, 0, 0.45);
+}
+
+dialog::backdrop {
+  overflow: hidden;
+  overscroll-behavior: contain;
+  background: rgba(12, 20, 34, 0.72);
+  backdrop-filter: blur(2px);
+}
+
+/* Responsive table wrapper */
+.table-wrapper {
+  overflow: auto;
+  max-inline-size: 100%;
+  container-type: inline-size;
+}
+
+/* Sortable header styles */
+th:has(> button.sort-btn) {
+  padding: 0;
+}
+
+button.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.375rem;
+  width: 100%;
+  min-height: 2.5rem;
+  padding: 0.75rem 1rem;
+  text-align: inherit;
+  font-weight: inherit;
+  color: inherit;
+  background: transparent;
+  border: none;
+  cursor: pointer;
+}
+
+button.sort-btn:hover {
+  color: #0F291E;
+  background-color: rgba(26, 124, 88, 0.08);
+}
+
+button.sort-btn:focus-visible {
+  outline: 2px solid #1A7C58;
+  outline-offset: -2px;
+}
+
+/* Visually hidden status announcer */
+.sr-status {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+
+/* Focus ring consistency */
+input:focus-visible,
+select:focus-visible,
+textarea:focus-visible,
+button:focus-visible {
+  outline: 2px solid #1A7C58;
+  outline-offset: 1px;
+}
+
+/* Range input styling */
+input[type="range"] {
+  accent-color: #1A7C58;
+}
+
+body {font-size:14px;line-height:1.5}
+button,a {transition:background .2s,transform .2s,color .2s}
+h1,.journal h1 {font-size:24px;font-weight:800}
+h2,.journal h2 {font-weight:800;font-size:17px}
+.paper,.bg-\[\#FFFFFF\].rounded-xl,dialog:modal {
+  background:white;border:1px solid #c8ded0;border-radius:20px;box-shadow:0 4px 16px #0f291e0d;
+}
+.paper {padding:22px;min-width:0}
+.mast,.journal,.dock,.lineup,.picker,.results,.goal-row,.presets,.brand,.mast>span,.focus-link,.journal h2,.soft,.primary {
+  display:flex;align-items:center;gap:10px;
+}
+.mast {display:grid;grid-template-columns:1fr auto 1fr;width:min(100% - 56px,1344px);margin:20px auto 0}
+.mast>span {font-size:12px;font-weight:600}
+.brand {color:#136345;font-size:38px;letter-spacing:-1.5px;font-weight:800;line-height:1.2}
+.brand img {width:84px;transition:transform .25s}
+.brand:hover img {transform:rotate(-5deg) scale(1.05)}
+.brand small {display:block;font-size:12px;letter-spacing:0;font-weight:500;margin-top:5px}
+.focus-link,.soft,.presets button {justify-self:end;font-weight:700;background:#e3f4ec;color:#136345;border:1px solid #bcdccb;border-radius:12px;padding:10px 15px}
+.soft:hover,.focus-link:hover,.presets button:hover {background:#caecd9}
+.primary,button.bg-\[\#1A7C58\] {background:#1a7c58;color:white;font-weight:700;padding:11px 18px;border-radius:12px;box-shadow:0 4px 12px #1a7c5830}
+.primary:hover,button.bg-\[\#1A7C58\]:hover {background:#136345;transform:translateY(-1px)}
+.dock {position:fixed;bottom:max(16px,env(safe-area-inset-bottom));left:50%;transform:translateX(-50%);background:rgba(14,34,25,.94);backdrop-filter:blur(24px);border:1px solid #8fdbb955;padding:6px 10px;border-radius:50px;box-shadow:0 8px 24px #0e221940;z-index:40;color:#d5ede1;gap:6px}
+.dock>* {display:grid;place-items:center;width:44px;height:44px;border-radius:50%}
+.dock svg {width:21px}
+.dock>*:hover {transform:translateY(-2px);background:#ffffff20;color:white}
+.dock [aria-current] {background:linear-gradient(#1f8b63,#146e4c);box-shadow:0 2px 9px #28cd8455;border:1px solid #75deb066;color:white}
+.journal {align-items:stretch;flex-direction:column;gap:20px}
+.lineup {justify-content:space-between;flex-wrap:wrap}
+.picker,.goal-row input {background:white;border:1px solid #bcdccb;border-radius:12px;padding:10px 13px;font-size:13px}
+.picker {min-width:0;color:#1a7c58}
+.picker input,.picker select {min-width:0;background:transparent;color:#234839;width:100%}
+.spread {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
+.journal h2 svg {color:#1a7c58;width:21px}
+.results {gap:8%;margin-top:20px}
+.ring {width:132px;aspect-ratio:1;border-radius:50%;padding:10px}
+.ring div {height:100%;border-radius:50%;background:white;display:flex;flex-direction:column;justify-content:center;align-items:center}
+.ring b {font-size:25px;font-weight:800;color:#136345}
+.ring small {font-size:11px}
+.numbers {flex:1;color:#3f5c4f}
+.numbers p {display:flex;align-items:center;justify-content:space-between;padding:6px 0}
+.numbers p+p {border-top:1px dashed #c8ded0}
+.numbers b {font-size:20px;font-weight:800;color:#0f291e}
+.goals {background:radial-gradient(ellipse at 100% 120%,#c7ecd6 0 22%,transparent 22.3%),radial-gradient(ellipse at 77% 147%,#e1f6e8 0 35%,transparent 35.3%),white}
+.goal-row {margin:18px 0 12px;color:#3f5c4f;flex-wrap:wrap}
+.goal-row input {width:103px;color:#136345;font-size:23px;font-weight:800;padding:6px 10px}
+.goal-row button {margin-left:auto;font-size:13px}
+.presets button {padding:5px 13px;font-size:13px}
+.presets [aria-pressed=true],.soft[aria-pressed=true] {background:#1a7c58;color:white}
+.goals p {margin-top:15px;font-size:13px;color:#234839}
+.badge,.code,.subjects small {justify-self:start;background:#e3f4ec;color:#136345;font-size:12px;border-radius:8px;padding:4px 9px;font-weight:700}
+.not_started {background:#f0f3f2;color:#52665c}
+.in_progress {background:#fff2da;color:#935709}
+@media(max-width:900px){
+ .spread {grid-template-columns:1fr}
+}
+@media(max-width:600px){
+ .mast {width:calc(100% - 32px);gap:4px;margin-top:12px}
+ .mast>span {font-size:10px;flex-direction:column;gap:2px;text-align:center}
+ .brand {font-size:22px;gap:2px}
+ .brand img {width:50px}
+ .brand small {font-size:9px}
+ .focus-link {font-size:11px;padding:8px;gap:3px}
+ .dock {gap:3px;padding:6px}
+ .dock>* {width:min(14vw,40px);height:min(14vw,40px)}
+ .journal h1 {font-size:21px}
+ .journal,.spread {gap:14px}
+ .paper {padding:16px}
+ .ring {width:98px;padding:7px}
+ .ring small {font-size:9px}
+ .results {gap:12px}
+ .numbers {font-size:11px}
+ .numbers b {font-size:15px}
+ .goal-row button {width:100%;justify-content:center}
+ .presets {gap:6px}
+ .presets button {flex:1;padding:6px}
+ .badge,.code {font-size:10px;padding:4px 6px}
+}
+.score-row {display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.3fr) 145px;align-items:center;gap:16px;padding:12px 6px;border-top:1px solid #e0eee5;transition:background .2s}
+.score-row:hover,.score-row:focus-within {background:#f5fbf7}
+.score-row>.badge,.score-row>.code {justify-self:end}
+.course-title {text-align:left;overflow-wrap:anywhere}
+.course-title small,.mark small {display:block;color:#3f5c4f;font-size:11px;margin-top:3px}
+button.course-title {color:#136345}
+button.course-title:hover strong {text-decoration:underline}
+.marks,.prefs {display:flex;align-items:center;flex-wrap:wrap;gap:10px}
+.mark {text-align:center;min-width:48px;overflow-wrap:anywhere;max-width:100%}
+.mark small {margin:0 0 3px}
+.score-field input {width:62px;padding:6px 2px;background:#fff;border:1px solid #bcdccb;border-radius:10px;text-align:center;font-weight:700;transition:box-shadow .2s}
+.score-field input:focus {box-shadow:0 0 0 5px #1a7c5818}
+.score-field input[aria-invalid=true] {border-color:#b33}
+.score-field small {color:#b33}
+.score-layout {display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px;align-items:start}
+.score-layout>* {grid-column:auto;min-width:0}
+.score-layout details {padding:16px}
+summary {font-weight:700;color:#136345;cursor:pointer}
+details[open]>summary {margin-bottom:12px}
+.semester-list button {display:block;text-align:left;width:100%;font-size:13px;padding:9px 0;border-top:1px dashed #c8ded0}
+.semester-list button:hover {color:#1a7c58}
+@media(max-width:800px){
+ .score-layout {grid-template-columns:minmax(0,1fr)}
+ .score-row {grid-template-columns:1fr auto;gap:8px;padding:14px 0}
+ .score-row .marks {grid-column:1/-1;grid-row:2}
+ .score-row>.badge,.score-row>.code {font-size:10px;padding:4px 6px}
+ .prefs {gap:6px}
+ .prefs button {font-size:12px;padding:9px}
+}
+@media(pointer:fine){
+ body,button,a,summary,select {cursor:url("../../public/assets/brand/cursor.png") 1 1,pointer}
+ input,textarea {cursor:text}
+}
+@keyframes unfold {from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@keyframes greet {0%,100%{transform:none}40%{transform:rotate(-6deg) translateY(-5px)}70%{transform:rotate(4deg)}}
+@media(prefers-reduced-motion:no-preference){
+ main>div:last-child,details[open]>div,.prefs+div {animation:unfold .32s ease-out}
+ .brand img {animation:greet .8s ease-out}
+ .journal .paper {transition:box-shadow .24s,border-color .24s}
+ .journal .paper:hover {box-shadow:0 7px 22px #16452f12;border-color:#a3cfb6}
+ .dock button[aria-current] svg {animation:greet .38s ease-out}
+ button:active {transform:scale(.97)}
+}
+@media(prefers-reduced-motion:reduce){*,*::before,*::after{transition:none!important;animation:none!important}}
+
+.quick-scroll {overflow-x:auto;border-radius:12px;scrollbar-width:thin}
+.quick-table {width:100%;border-collapse:separate;border-spacing:0;table-layout:fixed}
+.quick-table :is(th,td) {padding:12px 4px;text-align:center;vertical-align:middle;overflow-wrap:anywhere}
+.quick-table thead th {background:#e3f4ec;color:#234839;font-size:12px}
+.quick-table tr>:first-child {width:36%;text-align:left;padding-left:14px}
+.quick-table tr>:last-child {width:142px}
+.quick-table tbody tr>* {border-bottom:1px solid #dfebe4;background:white;transition:background .2s}
+.quick-table tbody tr:is(:hover,:focus-within)>* {background:#f4fbf7}
+.quick-table .course-title {width:100%;font-weight:500}
+.quick-table .score-field {display:inline-grid;justify-items:center;vertical-align:middle}
+.quick-table .score-field input {width:64px}
+.quick-table .code {font-size:11px;padding:5px}
+@media(max-width:800px){
+ .quick-table tr>:first-child {width:126px;position:sticky;left:0;z-index:1;padding-left:6px;box-shadow:1px 0 #dfebe4}
+ .quick-table tr>:last-child {width:112px}
+ .quick-table .score-field input {width:48px}
+ .quick-table .course-title,.quick-table thead th {font-size:12px}
+ .quick-table .badge,.quick-table .course-title small {font-size:10px}
+}
+.quick-table {min-width:calc(260px + var(--count) * 112px)} @media(max-width:800px){.quick-table {min-width:calc(238px + var(--count) * 58px)}}

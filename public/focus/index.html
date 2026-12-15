@@ -1,0 +1,567 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Focus Space - Không Gian Học Tập</title>
+    <link rel="icon" href="../assets/brand/favicon.png">
+    <!-- Tailwind CSS for styling -->
+    <script src="https://cdn.tailwindcss.com"></script>
+
+    <!-- Font Awesome for Icons -->
+    <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+
+    <!-- Google Fonts -->
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap" rel="stylesheet">
+
+    <style>
+        body {
+            font-family: 'Inter', sans-serif;
+            overflow: hidden; /* Ngăn scroll toàn trang */
+            background-color: #121212;
+            color: #ffffff;
+        }
+
+        /* Hiệu ứng kính (Glassmorphism) */
+        .glass-panel {
+            background: rgba(65, 65, 65, 0.584);
+            backdrop-filter: blur(12px);
+            -webkit-backdrop-filter: blur(12px);
+            border: 1px solid rgba(255, 255, 255, 0.1);
+            box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.3);
+        }
+
+        /* Widget Container */
+        .widget {
+            position: absolute;
+            display: none;
+            width: 340px;
+            max-height: 80vh;
+            border-radius: 16px;
+            overflow: hidden;
+            z-index: 50;
+            display: flex;
+            flex-direction: column;
+        }
+
+        .widget-header {
+            padding: 12px 16px;
+            background: rgba(0, 0, 0, 0.4);
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            cursor: grab;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        .widget-header:active {
+            cursor: grabbing;
+        }
+
+        .widget-content {
+            padding: 16px;
+            overflow-y: auto;
+            max-height: calc(80vh - 50px);
+        }
+
+        /* Tuỳ chỉnh Scrollbar */
+        ::-webkit-scrollbar { width: 6px; }
+        ::-webkit-scrollbar-track { background: transparent; }
+        ::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.2); border-radius: 10px; }
+        ::-webkit-scrollbar-thumb:hover { background: rgba(255,255,255,0.4); }
+
+        /* Nhiệm vụ hoàn thành */
+        .task-item { transition: all 0.3s ease; }
+        .task-completed .task-text {
+            text-decoration: line-through;
+            opacity: 0.5;
+        }
+
+        /* Range Slider Styling */
+        input[type=range] {
+            -webkit-appearance: none;
+            width: 100%;
+            background: transparent;
+        }
+        input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none;
+            height: 12px; width: 12px;
+            border-radius: 50%;
+            background: #ffffff;
+            cursor: pointer;
+            margin-top: -4px;
+        }
+        input[type=range]::-webkit-slider-runnable-track {
+            width: 100%; height: 4px;
+            cursor: pointer;
+            background: rgba(255,255,255,0.2);
+            border-radius: 2px;
+        }
+        input[type="number"]::-webkit-outer-spin-button,
+        input[type="number"]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+
+        /* Same pill-shaped toolbar, moved to a bottom hover dock. */
+        #sidebar { position:fixed;bottom:0;left:0;width:100%;height:90px;z-index:60;display:flex;align-items:flex-end;justify-content:center;padding-bottom:18px; }
+        .sidebar-background { display:flex;flex-direction:row;align-items:center;gap:22px;padding:16px 24px;border-radius:50px;transform:translateY(140%);opacity:0;transition:transform .25s,opacity .25s; }
+        #sidebar:hover .sidebar-background,#sidebar:has(:focus-visible) .sidebar-background { transform:translateY(0);opacity:1; }
+        .menu-item { min-width:42px; }
+        .menu-item:hover { color:rgba(190,190,190,.95); }
+        .video-container {
+            position: fixed;
+            inset: 0;
+            overflow: hidden;
+        }
+
+        /* CỐT LÕI: cover theo tỉ lệ 16:9 */
+        .video-container iframe {
+            position: absolute;
+            top: 50%;
+            left: 50%;
+
+            width: 177.78vh; /* = 100 * (16/9) */
+            height: 100vh;
+
+            transform: translate(-50%, -50%);
+            pointer-events: none;
+        }
+
+        /* Khi màn hình rộng (landscape nhiều) */
+        @media (min-aspect-ratio: 16/9) {
+            .video-container iframe {
+                width: 100vw;
+                height: 56.25vw; /* = 100 * (9/16) */
+            }
+        }
+        #widget-clock { width:290px;background:transparent;border:0;box-shadow:none;backdrop-filter:none;-webkit-backdrop-filter:none;overflow:visible; }
+        #widget-clock .widget-header { position:absolute;top:0;left:0;width:100%;height:32px;border:0;background:transparent;justify-content:flex-end;padding:0;opacity:0;transition:opacity .2s; }
+        #widget-clock:hover .widget-header,#widget-clock:focus-within .widget-header { opacity:1; }
+        #widget-clock .btn-close { width:28px;height:28px;border-radius:50%;background:#0003; }
+        #current-time { font-size:72px;font-weight:700;line-height:1.2;padding:20px 8px 8px;text-align:center;font-variant-numeric:tabular-nums;text-shadow:0 2px 12px #0004; }
+        #timer-session-count { background:#ffffff1a;border:1px solid #ffffff33;border-radius:8px;padding:5px 8px;color:white; }
+        #timer-session-count option { background:#292929; }
+        .pomodoro-plan { display:grid;gap:7px;margin:12px 0 16px; }
+        .pomodoro-row { display:grid;grid-template-columns:38px 1fr 1fr;gap:8px;align-items:center;font-size:11px; }
+        .pomodoro-row input { width:100%;background:#ffffff1a;border:1px solid #ffffff33;border-radius:6px;padding:6px;text-align:center;color:white; }
+        #timer-setup:disabled { opacity:.5; }
+        #timer-status { font-size:12px;color:#d1d5db;margin:0 0 10px; }
+        .widget { max-width:calc(100vw - 24px); }
+        @media(max-width:640px) { .sidebar-background{gap:0;padding:14px 7px}.menu-item{width:13vw;min-width:0}.menu-item span{font-size:9px}.menu-item i{font-size:18px} }
+        @media(prefers-reduced-motion:reduce) { .sidebar-background{transition:none} }
+
+        .return-zone {position:fixed;top:0;left:0;z-index:65;padding:12px 24px 24px 12px}
+        #return-study {display:block;background:#102a20de;color:white;border-radius:24px;padding:8px 15px;font-size:13px;text-decoration:none}
+        @media (hover:hover) and (pointer:fine) {
+            #return-study {opacity:0;transform:translateY(-6px);pointer-events:none;transition:opacity .2s,transform .2s}
+            .return-zone:hover #return-study,.return-zone:focus-within #return-study {opacity:1;transform:none;pointer-events:auto}
+        }
+        @media (prefers-reduced-motion:reduce) {#return-study {transition:none}}
+    </style>
+</head>
+<body>
+
+    <!-- ================= MÀN HÌNH CHÍNH ================= -->
+    <div id="main-screen" class="w-screen h-screen relative">
+
+        <!-- Video Background -->
+        <div class="video-container">
+            <iframe
+                id="bg-video"
+                src="https://www.youtube.com/embed/DOarY7sSum0?autoplay=1&mute=1&controls=0&loop=1&playlist=DOarY7sSum0"
+                frameborder="0"
+                allow="autoplay; fullscreen"
+                allowfullscreen>
+            </iframe>
+        </div>
+
+        <!-- Blocker -->
+        <div id="video-blocker"></div>
+
+        <!-- Bottom hover dock -->
+        <div class="return-zone"><a id="return-study" href="../../index.html">← ALStudy</a></div><script>if(location.hash==='#local') document.getElementById('return-study').href+='#local'</script>
+        <nav id="sidebar" aria-label="Công cụ học tập">
+            <div class="sidebar-background glass-panel">
+                <button class="menu-item flex flex-col items-center gap-1 transition" data-target="widget-spaces">
+                    <i class="fa-solid fa-earth-americas text-xl"></i>
+                    <span class="text-[10px]">Không gian</span>
+                </button>
+                <button class="menu-item flex flex-col items-center gap-1 transition" data-target="widget-sounds">
+                    <i class="fa-solid fa-volume-high text-xl"></i>
+                    <span class="text-[10px]">Âm thanh</span>
+                </button>
+                <button class="menu-item flex flex-col items-center gap-1 transition" data-target="widget-music">
+                    <i class="fa-brands fa-spotify text-xl"></i>
+                    <span class="text-[10px]">Nhạc</span>
+                </button>
+                <button class="menu-item flex flex-col items-center gap-1 transition" data-target="widget-timer">
+                    <i class="fa-solid fa-clock text-xl"></i>
+                    <span class="text-[10px]">Pomodoro</span>
+                </button>
+                <button class="menu-item flex flex-col items-center gap-1 transition" data-target="widget-clock">
+                    <i class="fa-regular fa-clock text-xl"></i><span class="text-[10px]">Đồng hồ</span>
+                </button>
+                <a class="menu-item flex flex-col items-center gap-1 transition" href="https://calendar.google.com/calendar/u/3/r/week" target="_blank" rel="noopener noreferrer" aria-label="Mở Google Calendar">
+                    <i class="fa-regular fa-calendar text-xl"></i><span class="text-[10px]">Lịch</span>
+                </a>
+                <button class="menu-item flex flex-col items-center gap-1 transition" data-target="widget-tasks">
+                    <i class="fa-solid fa-clipboard-list text-xl"></i>
+                    <span class="text-[10px]">Nhiệm vụ</span>
+                </button>
+            </div>
+        </nav>
+
+
+        <!-- ================= WIDGETS ================= -->
+        <div id="widgets-container" class="absolute inset-0 pointer-events-none z-50">
+
+            <!-- Widget 1: Không Gian -->
+            <div id="widget-spaces" class="widget glass-panel pointer-events-auto" style="top: 80px; left: 100px; display: none;">
+                <div class="widget-header">
+                    <span class="font-semibold text-sm"><i class="fa-solid fa-earth-americas mr-2"></i>Không gian</span>
+                    <button class="btn-close hover:text-red-400"><i class="fa-solid fa-minus"></i></button>
+                </div>
+                <div class="widget-content">
+                    <div class="flex gap-2 mb-4">
+                        <input type="text" id="space-input" placeholder="Nhập link YouTube..." class="w-full bg-black/40 border border-white/20 rounded p-2 text-sm text-white focus:outline-none focus:border-white/50">
+                        <button id="btn-change-space" class="bg-white/10 hover:bg-white/20 px-3 rounded text-sm transition">Đổi</button>
+                    </div>
+                    <p class="text-xs text-gray-400 mb-2">Gợi ý:</p>
+                    <div class="grid grid-cols-2 gap-2" id="space-suggestions">
+                        <!-- Render by JS -->
+                    </div>
+                </div>
+            </div>
+
+            <!-- Widget 2: Âm thanh -->
+            <div id="widget-sounds" class="widget glass-panel pointer-events-auto" style="top: 80px; left: 460px; display: none;">
+                <div class="widget-header">
+                    <span class="font-semibold text-sm"><i class="fa-solid fa-sliders mr-2"></i>Âm thanh</span>
+                    <button class="btn-close hover:text-red-400"><i class="fa-solid fa-minus"></i></button>
+                </div>
+                <div class="widget-content space-y-4">
+                    <!-- Âm thanh Mưa -->
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 flex justify-center text-blue-300"><i class="fa-solid fa-cloud-rain text-xl"></i></div>
+                        <div class="flex-1">
+                            <div class="text-xs text-gray-300 mb-1">Tiếng Mưa</div>
+                            <input type="range" id="vol-rain" min="0" max="1" step="0.01" value="0">
+                        </div>
+                    </div>
+                    <!-- Âm thanh Quán Cafe -->
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 flex justify-center text-amber-600"><i class="fa-solid fa-mug-hot text-xl"></i></div>
+                        <div class="flex-1">
+                            <div class="text-xs text-gray-300 mb-1">Quán Cafe</div>
+                            <input type="range" id="vol-cafe" min="0" max="1" step="0.01" value="0">
+                        </div>
+                    </div>
+                    <!-- Âm thanh Lửa trại -->
+                    <div class="flex items-center gap-3">
+                        <div class="w-8 flex justify-center text-orange-500"><i class="fa-solid fa-umbrella-beach text-xl"></i></div>
+                        <div class="flex-1">
+                            <div class="text-xs text-gray-300 mb-1">Sóng biển</div>
+                            <input type="range" id="vol-wave" min="0" max="1" step="0.01" value="0">
+                        </div>
+                    </div>
+                    <div class="flex items-center gap-3"><div class="w-8 flex justify-center text-gray-300"><i class="fa-solid fa-wind text-xl"></i></div><div class="flex-1"><div class="text-xs text-gray-300 mb-1">Gió</div><input type="range" id="vol-wind" aria-label="Âm lượng Gió" min="0" max="1" step="0.01" value="0"></div></div>
+                    <div class="flex items-center gap-3"><div class="w-8 flex justify-center text-gray-300"><i class="fa-solid fa-fire text-xl"></i></div><div class="flex-1"><div class="text-xs text-gray-300 mb-1">Lửa trại</div><input type="range" id="vol-fire" aria-label="Âm lượng Lửa trại" min="0" max="1" step="0.01" value="0"></div></div>
+                    <div class="flex items-center gap-3"><div class="w-8 flex justify-center text-gray-300"><i class="fa-solid fa-dove text-xl"></i></div><div class="flex-1"><div class="text-xs text-gray-300 mb-1">Chim hót</div><input type="range" id="vol-birds" aria-label="Âm lượng Chim hót" min="0" max="1" step="0.01" value="0"></div></div>
+                    <div class="flex items-center gap-3"><div class="w-8 flex justify-center text-gray-300"><i class="fa-solid fa-wave-square text-xl"></i></div><div class="flex-1"><div class="text-xs text-gray-300 mb-1">Nhiễu hồng</div><input type="range" id="vol-pink" aria-label="Âm lượng Nhiễu hồng" min="0" max="1" step="0.01" value="0"></div></div>
+                    <div class="flex items-center gap-3"><div class="w-8 flex justify-center text-gray-300"><i class="fa-solid fa-wave-square text-xl"></i></div><div class="flex-1"><div class="text-xs text-gray-300 mb-1">Nhiễu nâu</div><input type="range" id="vol-brown" aria-label="Âm lượng Nhiễu nâu" min="0" max="1" step="0.01" value="0"></div></div>
+                    <a href="assets/audio/CREDITS.md" target="_blank" rel="noopener" class="block text-[10px] text-gray-400">Nguồn âm thanh</a>
+                    <p id="audio-status" class="text-xs text-red-300" role="status"></p>
+                </div>
+            </div>
+
+            <!-- Widget 3: Nhạc -->
+            <div id="widget-music" class="widget glass-panel pointer-events-auto" style="top: auto; bottom: 40px; left: 100px; width: 320px; background-color: rgb(49 49 49 / 90%); display: none;">
+                <div class="widget-header border-none" style="background: transparent;">
+                    <span class="font-semibold text-sm"><i class="fa-brands fa-spotify mr-2"></i>Media</span>
+                    <button class="btn-close hover:text-red-400"><i class="fa-solid fa-minus"></i></button>
+                </div>
+                <div class="px-4 pb-2">
+                    <div id="music-player-container" class="rounded-xl overflow-hidden mb-3 h-[152px] bg-black/20 flex items-center justify-center">
+                        <span class="text-sm text-gray-400">Chưa có playlist nào</span>
+                    </div>
+                    <div class="flex gap-2">
+                        <input type="text" id="music-input" placeholder="Enter Spotify/YT URL" class="w-full bg-black/40 border border-white/10 rounded-full px-4 py-1.5 text-xs text-white focus:outline-none">
+                        <button id="btn-save-music" class="font-semibold text-sm px-2 hover:text-green-300 transition">Save</button>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Widget 4: Đồng hồ -->
+            <div id="widget-timer" class="widget glass-panel pointer-events-auto" style="top: 80px; right: 40px; width: 280px; display: none;">
+                <div class="widget-header">
+                    <span class="font-semibold text-sm"><i class="fa-solid fa-clock mr-2"></i>Pomodoro</span>
+                    <button class="btn-close hover:text-red-400"><i class="fa-solid fa-minus"></i></button>
+                </div>
+                <div class="widget-content text-center">
+                    <p id="timer-status" role="status">Sẵn sàng</p>
+                    <div id="countdown-display" class="text-5xl font-bold font-mono tracking-wider mb-6 text-white drop-shadow-md">25:00</div>
+                    <fieldset id="timer-setup">
+                        <label class="flex justify-between items-center text-xs text-gray-300">Số phiên học<select id="timer-session-count" aria-label="Số phiên học"></select></label>
+                        <div class="pomodoro-row text-gray-400 mt-3"><span>Phiên</span><span>Học (phút)</span><span>Nghỉ (phút)</span></div>
+                        <div id="timer-session-plan" class="pomodoro-plan"></div>
+                    </fieldset>
+                    <div class="flex justify-center gap-4">
+                        <button id="btn-timer-start" aria-label="Bắt đầu" title="Bắt đầu" class="w-10 h-10 rounded-full bg-white text-black hover:scale-105 transition flex items-center justify-center"><i class="fa-solid fa-play"></i></button>
+                        <button id="btn-timer-pause" aria-label="Tạm dừng" title="Tạm dừng" class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 transition flex items-center justify-center hidden"><i class="fa-solid fa-pause"></i></button>
+                        <button id="btn-timer-reset" aria-label="Đặt lại" title="Đặt lại" class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 transition flex items-center justify-center"><i class="fa-solid fa-rotate-right"></i></button>
+                        <button id="btn-timer-test" aria-label="Thử âm báo" title="Thử âm báo" class="w-10 h-10 rounded-full bg-white/20 hover:bg-white/30 transition flex items-center justify-center"><i class="fa-solid fa-volume-high"></i></button>
+                    </div>
+                    <p id="timer-warning" role="alert" class="text-xs text-red-300 mt-3"></p>
+                </div>
+            </div>
+
+            <div id="widget-clock" class="widget pointer-events-auto" style="top:32px;left:calc(50% - 145px);display:none;">
+                <div class="widget-header"><button class="btn-close hover:text-red-400" aria-label="Ẩn đồng hồ"><i class="fa-solid fa-minus"></i></button></div>
+                <div id="current-time">00:00</div>
+            </div>
+            <!-- Widget 5: Nhiệm vụ -->
+            <div id="widget-tasks" class="widget glass-panel pointer-events-auto" style="top: 360px; right: 40px; display: none;">
+                <div class="widget-header">
+                    <span class="font-semibold text-sm"><i class="fa-solid fa-list-check mr-2"></i>Nhiệm vụ</span>
+                    <button class="btn-close hover:text-red-400"><i class="fa-solid fa-minus"></i></button>
+                </div>
+                <div class="widget-content flex flex-col h-[250px]">
+                    <div id="task-list" class="flex-1 overflow-y-auto space-y-2 mb-3">
+                        <!-- Tasks go here -->
+                        <div class="text-center text-xs text-gray-400 mt-10">Chưa có nhiệm vụ nào.</div>
+                    </div>
+
+                    <div class="flex gap-2 relative mt-auto border-t border-white/10 pt-3">
+                        <input type="text" id="task-input" placeholder="Nhập nhiệm vụ mới..." class="w-full bg-transparent border-none text-sm focus:outline-none placeholder-gray-500">
+                        <button id="btn-add-task" class="w-6 h-6 rounded bg-white/20 hover:bg-white/40 flex flex-shrink-0 items-center justify-center transition">
+                            <i class="fa-solid fa-plus text-xs"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+        </div>
+    </div>
+
+    <script src="enhancements.js"></script>
+    <!-- Script Logic -->
+    <script>
+        // ================= XỬ LÝ URL =================
+        function getYoutubeId(url) {
+            const regExp = /^.*(youtu.be\/|v\/|u\/\w\/|embed\/|watch\?v=|&v=)([^#&?]*).*/;
+            const match = url.match(regExp);
+            return (match && match[2].length === 11) ? match[2] : null;
+        }
+
+        function getMusicEmbedUrl(raw) {
+            const url = new URL(raw);
+            if (url.protocol !== 'https:') return null;
+            if (url.hostname === 'open.spotify.com' && /^\/(track|album|playlist|episode|show|artist)\/[a-zA-Z0-9]+$/.test(url.pathname)) return `https://open.spotify.com/embed${url.pathname}?utm_source=generator&theme=0`;
+            if (['www.youtube.com','youtube.com','music.youtube.com','youtu.be'].includes(url.hostname)) {
+                const id = getYoutubeId(raw), list = url.searchParams.get('list');
+                const embed = new URL('https://www.youtube.com/embed/' + (id || 'videoseries'));
+                if (list && /^[\w-]+$/.test(list)) embed.searchParams.set('list',list);
+                else if (!id) return null;
+                embed.searchParams.set('enablejsapi','1');
+                if (location.protocol !== 'file:') embed.searchParams.set('origin',location.origin);
+                return embed.href;
+            }
+            return null;
+        }
+
+        // Local recordings and synthesized noise are initialized in enhancements.js.
+        // ================= KÉO THẢ WIDGET (DRAGGABLE) =================
+        const widgets = document.querySelectorAll('.widget');
+        let zIndexCounter = 100;
+
+        widgets.forEach(widget => {
+            const header = widget.querySelector('.widget-header');
+            let isDragging = false, startX, startY, initialX, initialY;
+
+            widget.addEventListener('mousedown', () => {
+                zIndexCounter++;
+                widget.style.zIndex = zIndexCounter;
+            });
+
+            header.addEventListener('mousedown', (e) => {
+                isDragging = true;
+                startX = e.clientX;
+                startY = e.clientY;
+                initialX = widget.offsetLeft;
+                initialY = widget.offsetTop;
+            });
+
+            document.addEventListener('mousemove', (e) => {
+                if (!isDragging) return;
+                e.preventDefault();
+                const dx = e.clientX - startX;
+                const dy = e.clientY - startY;
+                widget.style.left = `${initialX + dx}px`;
+                widget.style.top = `${initialY + dy}px`;
+                widget.style.right = 'auto'; // Xóa right để drag hoạt động đúng
+                widget.style.bottom = 'auto';
+            });
+
+            document.addEventListener('mouseup', () => {
+                isDragging = false;
+            });
+
+            // Nút thu nhỏ/ẩn
+            const closeBtn = widget.querySelector('.btn-close');
+            if (closeBtn) {
+                closeBtn.addEventListener('click', (e) => {
+                    e.stopPropagation(); // Ngăn kích hoạt kéo thả
+                    widget.style.display = 'none';
+                });
+            }
+        });
+
+
+        // ================= MENU SIDEBAR =================
+        document.querySelectorAll('.menu-item[data-target]').forEach(btn => {
+            btn.addEventListener('click', () => {
+                const targetId = btn.getAttribute('data-target');
+                const widget = document.getElementById(targetId);
+
+                if (widget.style.display === 'none' || widget.style.display === '') {
+                    widget.style.display = 'flex';
+                    const bounds = widget.getBoundingClientRect();
+                    if (bounds.right > innerWidth || bounds.left < 0) { widget.style.left = '12px'; widget.style.right = 'auto'; }
+                    if (bounds.bottom > innerHeight - 90) { widget.style.top = '24px'; widget.style.bottom = 'auto'; }
+                    zIndexCounter++;
+                    widget.style.zIndex = zIndexCounter;
+                } else {
+                    widget.style.display = 'none';
+                }
+            });
+        });
+
+
+        // ================= CHỨC NĂNG: KHÔNG GIAN =================
+        const suggestedSpaces = [
+            { id: 'eusFXcYHGTY', name: 'Shanghai' },
+            { id: 'GSep96CLsgo', name: 'Beijing' },
+            { id: 'DOarY7sSum0', name: 'Beach' },
+            { id: 'I9Xn9uyry20', name: 'London' }
+        ];
+
+        const spaceGrid = document.getElementById('space-suggestions');
+        suggestedSpaces.forEach(space => {
+            const thumbUrl = `https://img.youtube.com/vi/${space.id}/mqdefault.jpg`;
+            const div = document.createElement('div');
+            div.className = 'relative rounded overflow-hidden cursor-pointer group h-20 border border-white/10';
+            div.innerHTML = `
+                <img src="${thumbUrl}" class="w-full h-full object-cover group-hover:scale-110 transition duration-300">
+                <div class="absolute inset-0 bg-black/40 group-hover:bg-black/20 transition"></div>
+                <div class="absolute bottom-1 left-1 text-[10px] font-medium drop-shadow-md">${space.name}</div>
+            `;
+            div.onclick = () => {
+                document.getElementById('bg-video').src = `https://www.youtube.com/embed/${space.id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${space.id}`;
+            };
+            spaceGrid.appendChild(div);
+        });
+
+        document.getElementById('btn-change-space').addEventListener('click', () => {
+            const url = document.getElementById('space-input').value;
+            const id = getYoutubeId(url);
+            if (id) {
+                document.getElementById('bg-video').src = `https://www.youtube.com/embed/${id}?autoplay=1&mute=1&controls=0&loop=1&playlist=${id}`;
+                document.getElementById('space-input').value = '';
+            }
+        });
+
+
+        // ================= CHỨC NĂNG: NHẠC =================
+        function setMusicPlayer(url) {
+            const container = document.getElementById('music-player-container');
+            try {
+                const embedUrl = getMusicEmbedUrl(url);
+                if (!embedUrl) throw Error('URL không hợp lệ');
+                const frame = document.createElement('iframe');
+                frame.src = embedUrl;
+                frame.width = '100%'; frame.height = embedUrl.includes('spotify') ? '152' : '100%';
+                frame.title = 'Trình phát nhạc'; frame.className = 'rounded-xl'; frame.style.border = '0';
+                frame.allow = 'autoplay; encrypted-media; clipboard-write; fullscreen; picture-in-picture';
+                frame.referrerPolicy = 'strict-origin-when-cross-origin';
+                container.replaceChildren(frame);
+            } catch { container.textContent = 'URL không hợp lệ'; }
+        }
+
+        document.getElementById('btn-save-music').addEventListener('click', () => {
+            const url = document.getElementById('music-input').value;
+            setMusicPlayer(url);
+        });
+
+
+        // ================= CHỨC NĂNG: ĐỒNG HỒ =================
+        function updateClock() {
+            document.getElementById('current-time').textContent = new Date().toLocaleTimeString('vi-VN',{hour:'2-digit',minute:'2-digit',hour12:false});
+        }
+        updateClock(); setInterval(updateClock,1000);
+
+        // ================= CHỨC NĂNG: NHIỆM VỤ =================
+        const taskList = document.getElementById('task-list');
+        const taskInput = document.getElementById('task-input');
+        const btnAddTask = document.getElementById('btn-add-task');
+
+        function addTask(text) {
+            if (!text.trim()) return;
+
+            // Xóa chữ "Chưa có nhiệm vụ"
+            if (taskList.innerText.includes('Chưa có nhiệm vụ')) {
+                taskList.innerHTML = '';
+            }
+
+            const div = document.createElement('div');
+            div.className = 'task-item flex items-center gap-3 bg-white/5 hover:bg-white/10 p-2 rounded group transition';
+
+            div.innerHTML = `
+                <button class="w-5 h-5 rounded border border-gray-400 flex items-center justify-center hover:border-green-400 transition flex-shrink-0 check-btn">
+                    <i class="fa-solid fa-check text-[10px] text-green-400 opacity-0 transition"></i>
+                </button>
+                <span class="text-sm task-text text-gray-200"></span>
+            `;
+
+            div.querySelector('.task-text').textContent = text;
+            const checkBtn = div.querySelector('.check-btn');
+            checkBtn.onclick = () => {
+                if (!div.classList.contains('task-completed')) {
+                    div.classList.add('task-completed');
+                    checkBtn.classList.replace('border-gray-400', 'border-green-400');
+                    checkBtn.classList.add('bg-green-400/20');
+                    checkBtn.querySelector('i').classList.remove('opacity-0');
+                    audioSystem.ding.currentTime = 0;
+                    audioSystem.ding.play().catch(err => {
+                        console.log("Audio lỗi:", err);
+                    });
+                } else {
+                    div.classList.remove('task-completed');
+                    checkBtn.classList.replace('border-green-400', 'border-gray-400');
+                    checkBtn.classList.remove('bg-green-400/20');
+                    checkBtn.querySelector('i').classList.add('opacity-0');
+                }
+            };
+
+            taskList.appendChild(div);
+            // Scroll to bottom
+            taskList.scrollTop = taskList.scrollHeight;
+        }
+
+        btnAddTask.addEventListener('click', () => {
+            addTask(taskInput.value);
+            taskInput.value = '';
+        });
+
+        taskInput.addEventListener('keypress', (e) => {
+            if (e.key === 'Enter') {
+                addTask(taskInput.value);
+                taskInput.value = '';
+            }
+        });
+
+    </script>
+    <script src="pomodoro.js"></script>
+</body>
+</html>
+

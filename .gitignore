@@ -1,0 +1,16 @@
+﻿# Dependencies and local caches
+node_modules/
+.vite/
+coverage/
+*.tsbuildinfo
+
+# Personal study data and backups
+server/data/
+.env
+.env.*
+!.env.example
+*.log
+*.tmp
+*.tmp.*
+.DS_Store
+Thumbs.db

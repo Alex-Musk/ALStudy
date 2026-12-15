@@ -1,0 +1,49 @@
+{
+  "name": "uit-gpa-manager",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Ứng dụng quản lý điểm và tính toán GPA dành cho sinh viên UIT (Local-first)",
+  "type": "module",
+  "scripts": {
+    "dev": "vite --port 5173",
+    "dev:server": "tsx watch --ignore ./server/data/** server/src/index.ts",
+    "dev:client": "vite --port 5173",
+    "build": "tsx scripts/build-standalone.ts",
+    "start": "vite --port 5173",
+    "test": "vitest run",
+    "test:watch": "vitest"
+  },
+  "dependencies": {
+    "@fontsource-variable/playpen-sans": "^5.3.1",
+    "clsx": "^2.1.1",
+    "cors": "^2.8.5",
+    "express": "^4.21.2",
+    "firebase": "^13.4.0",
+    "lucide-react": "^0.475.0",
+    "react": "^19.0.0",
+    "react-dom": "^19.0.0",
+    "recharts": "^2.15.1",
+    "tailwind-merge": "^3.0.1",
+    "uuid": "^11.0.5",
+    "zod": "^3.24.2"
+  },
+  "devDependencies": {
+    "@types/cors": "^2.8.17",
+    "@types/express": "^5.0.0",
+    "@types/node": "^22.13.4",
+    "@types/react": "^19.0.8",
+    "@types/react-dom": "^19.0.3",
+    "@types/supertest": "^6.0.2",
+    "@types/uuid": "^10.0.0",
+    "@vitejs/plugin-react": "^4.3.4",
+    "autoprefixer": "^10.4.20",
+    "concurrently": "^9.1.2",
+    "postcss": "^8.5.2",
+    "supertest": "^7.0.0",
+    "tailwindcss": "^3.4.17",
+    "tsx": "^4.19.2",
+    "typescript": "^5.7.3",
+    "vite": "^6.1.0",
+    "vitest": "^3.0.5"
+  }
+}

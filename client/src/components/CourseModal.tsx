@@ -1,7 +1,8 @@
 import React, { useEffect, useState } from 'react';
 import { v4 as uuidv4 } from 'uuid';
 import { Copy, Plus, Trash2, AlertCircle } from 'lucide-react';
-import { Course, ScoreComponent, Semester } from '../types';
+import {categories,pool} from '../lib/curriculum';
+import { Category, Course, ScoreComponent, Semester } from '../types';
 import { ModalDialog } from './ModalDialog';
 import { createDefaultComponents, COMPONENT_PRESETS } from '../lib/defaults';
 import { formatCompactWeights, validateComponentWeights } from '../lib/gradeCalculator';
@@ -15,6 +16,7 @@ interface CourseModalProps {
   defaultWeightScale: number;
   editingCourse?: Course | null;
   onSave: (payload: {
+    category: Category;
     semesterId: string;
     code: string;
     name: string;
@@ -49,6 +51,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   onSave,
 }) => {
   const [semesterId, setSemesterId] = useState(defaultSemesterId);
+  const [category,setCategory]=useState<Category>('general');
   const [code, setCode] = useState('');
   const [name, setName] = useState('');
   const [credits, setCredits] = useState<number>(3);
@@ -68,6 +71,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
   useEffect(() => {
     if (!open) return;
     setError(null);
+    setCategory(editingCourse?.category??'general');
     setCopySourceId('');
     if (editingCourse) {
       setSemesterId(editingCourse.semesterId);
@@ -172,8 +176,12 @@ export const CourseModal: React.FC<CourseModalProps> = ({
       return;
     }
 
+    if(!isRetake && existingCourses.some(c=>c.id!==editingCourse?.id && c.code.toUpperCase()===code.trim().toUpperCase())){
+      setError('Mã môn đã có trong chương trình. Nếu học lại, hãy chọn Học lại trong phần nâng cao.');
+      return;
+    }
     onSave({
-      semesterId,
+      category,semesterId,
       code: code.trim().toUpperCase(),
       name: name.trim(),
       credits: Number(credits),
@@ -215,6 +223,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
               onChange={(e) => setSemesterId(e.target.value)}
               className="w-full px-3 py-2 rounded-lg bg-[#F6FBF8] border border-[#C8DED0] text-sm text-[#0F291E]"
             >
+              <option value={pool}>Kho môn học</option>
               {semesters.map((s) => (
                 <option key={s.id} value={s.id}>
                   {s.name} ({s.academicYear})
@@ -266,7 +275,12 @@ export const CourseModal: React.FC<CourseModalProps> = ({
           />
         </div>
 
-        {/* Tùy chọn GPA & Học lại */}
+        <label className="block text-xs">Nhóm kiến thức
+          <select className="picker w-full mt-1" value={category} onChange={e=>setCategory(e.target.value as Category)}>
+            {Object.entries(categories).map(([id,name])=><option key={id} value={id}>{name}</option>)}
+          </select>
+        </label>
+        <details className="space-y-3"><summary>Nâng cao · Trọng số, GPA & học lại</summary>
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 p-3.5 rounded-lg bg-[#F2F7F4] border border-[#C8DED0]">
           <label className="flex items-center gap-2.5 cursor-pointer text-sm text-[#0F291E]">
             <input
@@ -447,6 +461,7 @@ export const CourseModal: React.FC<CourseModalProps> = ({
           )}
         </div>
 
+        </details>
         <div className="flex items-center justify-end gap-3 pt-2">
           <button
             type="button"

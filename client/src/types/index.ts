@@ -34,7 +34,14 @@ export interface ScoreComponent {
   subComponents?: SubScoreComponent[];
 }
 
+export type Category = 'general' | 'foundation' | 'elective' | 'graduation' | 'major';
+export interface Major { id: string; name: string }
 export interface Course {
+  category?: Category;
+  majorId?: string;
+  recommendedTerm?: number;
+  elective?: boolean;
+
   id: string;
   semesterId: string;
   code: string;
@@ -52,6 +59,9 @@ export interface Course {
 }
 
 export interface Semester {
+  stage?: 'planned' | 'studying';
+  majors?: Major[]; // The first semester owns the program-wide specialization list.
+
   id: string;
   name: string;
   academicYear: string;

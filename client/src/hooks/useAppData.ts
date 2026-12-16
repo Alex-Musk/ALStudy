@@ -1,15 +1,9 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { v4 as uuidv4 } from 'uuid';
-import {
-  AppData,
-  AppSettings,
-  Course,
-  SaveStatus,
-  ScoreComponent,
-  Semester,
-} from '../types';
-import { createDefaultComponents, createInitialAppData } from '../lib/defaults';
+import { AppData, AppSettings, Course, SaveStatus, ScoreComponent, Semester } from '../types';
+import { createInitialAppData } from '../lib/defaults';
 
+import { isLocked, withProgram, validatePlan } from '../lib/curriculum';
 import { AppDataSchema } from '../lib/schema';
 import {
   createFirebaseBackup,
@@ -26,14 +20,19 @@ export type BackupMetaItem = FirebaseBackupMeta;
 
 const draftKey = 'al-study-local-draft';
 function readDraft() {
-  try { return AppDataSchema.parse(JSON.parse(localStorage.getItem(draftKey) || 'null')); }
-  catch { return null; }
+  try {
+    return AppDataSchema.parse(JSON.parse(localStorage.getItem(draftKey) || 'null'));
+  } catch {
+    return null;
+  }
 }
 
 export function useAppData() {
   const [localOnly, setLocalOnly] = useState(location.hash === '#local');
   const [hasDraft] = useState(() => !!readDraft());
-  const [data, setData] = useState<AppData>(() => (localOnly ? readDraft() : null) ?? readLocalCache() ?? createInitialAppData());
+  const [data, setData] = useState<AppData>(() =>
+    withProgram((localOnly ? readDraft() : null) ?? readLocalCache() ?? createInitialAppData()),
+  );
   const [isLoading, setIsLoading] = useState<boolean>(!localOnly);
   const [saveStatus, setSaveStatus] = useState<SaveStatus>('saved');
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -60,7 +59,6 @@ export function useAppData() {
     if (localOnly) return;
     let active = true;
 
-
     async function load() {
       setIsLoading(true);
       try {
@@ -78,14 +76,14 @@ export function useAppData() {
           setLocalOnly(true);
           const cached = readDraft() ?? readLocalCache();
           if (cached) {
-            setData(cached);
-            latestDataRef.current = cached;
+            setData(withProgram(cached));
+            latestDataRef.current = withProgram(cached);
           }
           setSaveStatus('error');
           setSaveError(
             err instanceof Error
               ? `Không thể kết nối Firebase: ${err.message}`
-              : 'Lỗi kết nối Cloud Firestore'
+              : 'Lỗi kết nối Cloud Firestore',
           );
           setIsLoading(false);
         }
@@ -103,83 +101,97 @@ export function useAppData() {
   }, [fetchBackups, localOnly]);
 
   // Hàm lưu dữ liệu trực tiếp lên Cloud Firestore (có debounce)
-  const persistToFirebase = useCallback(async (nextData: AppData, immediate = false) => {
-    if (localOnly) {
-      try {
-        localStorage.setItem(draftKey, JSON.stringify(nextData));
-        setSaveStatus('saved');
-        setSaveError(null);
-      } catch {
-        setSaveStatus('error');
-        setSaveError('Không lưu được bản nháp. Hãy xuất JSON.');
+  const persistToFirebase = useCallback(
+    async (nextData: AppData, immediate = false) => {
+      if (localOnly) {
+        try {
+          localStorage.setItem(draftKey, JSON.stringify(nextData));
+          setSaveStatus('saved');
+          setSaveError(null);
+        } catch {
+          setSaveStatus('error');
+          setSaveError('Không lưu được bản nháp. Hãy xuất JSON.');
+        }
+        return;
       }
-      return;
-    }
-    if (debounceTimerRef.current) {
-      clearTimeout(debounceTimerRef.current);
-      debounceTimerRef.current = null;
-    }
-
-    setSaveStatus('saving');
-    setSaveError(null);
-
-    const doSave = async () => {
-      try {
-        await saveAppDataToFirebase(nextData);
-        setSaveStatus('saved');
-        setSaveError(null);
-      } catch (err) {
-        setSaveStatus('error');
-        setSaveError(
-          err instanceof Error ? err.message : 'Lỗi lưu dữ liệu lên Cloud Firestore'
-        );
+      if (debounceTimerRef.current) {
+        clearTimeout(debounceTimerRef.current);
+        debounceTimerRef.current = null;
       }
-    };
 
-    if (immediate) {
-      await doSave();
-    } else {
-      debounceTimerRef.current = setTimeout(doSave, 400);
-    }
-  }, [localOnly]);
+      setSaveStatus('saving');
+      setSaveError(null);
+
+      const doSave = async () => {
+        try {
+          await saveAppDataToFirebase(nextData);
+          setSaveStatus('saved');
+          setSaveError(null);
+        } catch (err) {
+          setSaveStatus('error');
+          setSaveError(err instanceof Error ? err.message : 'Lỗi lưu dữ liệu lên Cloud Firestore');
+        }
+      };
+
+      if (immediate) {
+        await doSave();
+      } else {
+        debounceTimerRef.current = setTimeout(doSave, 400);
+      }
+    },
+    [localOnly],
+  );
 
   const updateData = useCallback(
     (updater: (prev: AppData) => AppData, immediate = false) => {
-      setData((prev) => {
-        const next: AppData = {
-          ...updater(prev),
-          updatedAt: new Date().toISOString(),
-        };
-        latestDataRef.current = next;
-        persistToFirebase(next, immediate);
-        return next;
-      });
+      const next: AppData = {
+        ...updater(latestDataRef.current),
+        updatedAt: new Date().toISOString(),
+      };
+      latestDataRef.current = next;
+      setData(next);
+      void persistToFirebase(next, immediate);
     },
-    [persistToFirebase]
+    [persistToFirebase],
+  );
+
+  const savePlan = useCallback(
+    async (draft: AppData) => {
+      const current = latestDataRef.current;
+      const next = AppDataSchema.parse({ ...draft, updatedAt: new Date().toISOString() });
+      validatePlan(next);
+      for (const term of current.semesters.filter(isLocked)) {
+        const roster = (d: AppData) =>
+          d.courses
+            .filter((c) => c.semesterId === term.id)
+            .map((c) => [c.id, c.name, c.code, c.credits, c.category, c.majorId])
+            .sort();
+        if (
+          !next.semesters.some((s) => s.id === term.id && isLocked(s)) ||
+          JSON.stringify(roster(current)) !== JSON.stringify(roster(next))
+        )
+          throw Error('Không thể thay đổi danh sách môn của kỳ đã khóa.');
+      }
+      if (debounceTimerRef.current) clearTimeout(debounceTimerRef.current);
+      setSaveStatus('saving');
+      setSaveError(null);
+      try {
+        if (localOnly) localStorage.setItem(draftKey, JSON.stringify(next));
+        const saved = localOnly ? next : await saveAppDataToFirebase(next);
+        latestDataRef.current = saved;
+        setData(saved);
+        setSaveStatus('saved');
+      } catch (err) {
+        setSaveStatus('error');
+        const message = err instanceof Error ? err.message : 'Không lưu được kế hoạch.';
+        setSaveError(message);
+        throw Error(message);
+      }
+    },
+    [localOnly],
   );
 
   // --- Quản lý Học kỳ ---
-  const addSemester = useCallback(
-    (name: string, academicYear: string, targetSemesterGpa: number | null = 3.5): Semester => {
-      const newSemester: Semester = {
-        id: `sem-${uuidv4()}`,
-        name: name.trim(),
-        academicYear: academicYear.trim() || '2024 - 2025',
-        order: latestDataRef.current.semesters.length + 1,
-        targetSemesterGpa,
-      };
-      updateData(
-        (prev) => ({
-          ...prev,
-          semesters: [...prev.semesters, newSemester],
-        }),
-        true
-      );
-      return newSemester;
-    },
-    [updateData]
-  );
-
   const updateSemester = useCallback(
     (semesterId: string, patch: Partial<Omit<Semester, 'id'>>) => {
       updateData((prev) => ({
@@ -187,106 +199,51 @@ export function useAppData() {
         semesters: prev.semesters.map((s) => (s.id === semesterId ? { ...s, ...patch } : s)),
       }));
     },
-    [updateData]
-  );
-
-  const deleteSemester = useCallback(
-    (semesterId: string) => {
-      updateData(
-        (prev) => ({
-          ...prev,
-          semesters: prev.semesters.filter((s) => s.id !== semesterId),
-          courses: prev.courses.filter((c) => c.semesterId !== semesterId),
-        }),
-        true
-      );
-    },
-    [updateData]
-  );
-
-  // --- Quản lý Môn học ---
-  const addCourse = useCallback(
-    (courseInput: {
-      semesterId: string;
-      code: string;
-      name: string;
-      credits: number;
-      includeInGpa?: boolean;
-      weightScale?: number;
-      components?: ScoreComponent[];
-      targetScore10?: number | null;
-      targetGrade4?: number | null;
-      isRetake?: boolean;
-      retakeOfCourseCode?: string | null;
-      notes?: string;
-    }): Course => {
-      const id = `course-${uuidv4()}`;
-      const scale =
-        courseInput.weightScale ?? latestDataRef.current.settings.defaultWeightScale ?? 10;
-      const components =
-        courseInput.components && courseInput.components.length > 0
-          ? courseInput.components.map((c) => ({
-              ...c,
-              id: `comp-${uuidv4()}`,
-              subComponents: c.subComponents
-                ? c.subComponents.map((sub) => ({ ...sub, id: `sub-${uuidv4()}` }))
-                : [],
-            }))
-          : createDefaultComponents(id);
-
-      const newCourse: Course = {
-        id,
-        semesterId: courseInput.semesterId,
-        code: courseInput.code.trim().toUpperCase(),
-        name: courseInput.name.trim(),
-        credits: courseInput.credits,
-        includeInGpa: courseInput.includeInGpa ?? true,
-        weightScale: scale,
-        components,
-        targetScore10: courseInput.targetScore10 ?? 8.0,
-        targetGrade4: courseInput.targetGrade4 ?? 3.5,
-        isRetake: courseInput.isRetake ?? false,
-        retakeOfCourseCode: courseInput.retakeOfCourseCode ?? null,
-        notes: courseInput.notes ?? '',
-      };
-
-      updateData(
-        (prev) => ({
-          ...prev,
-          courses: [...prev.courses, newCourse],
-        }),
-        true
-      );
-
-      return newCourse;
-    },
-    [updateData]
+    [updateData],
   );
 
   const updateCourse = useCallback(
     (courseId: string, patch: Partial<Omit<Course, 'id'>>, immediate = false) => {
+      const { courses, semesters } = latestDataRef.current;
+      const course = courses.find((c) => c.id === courseId);
+      if (
+        semesters.some(
+          (s) => isLocked(s) && (s.id === course?.semesterId || s.id === patch.semesterId),
+        ) &&
+        Object.keys(patch).some(
+          (k) => !['components', 'weightScale', 'targetScore10', 'targetGrade4', 'notes'].includes(k),
+        )
+      )
+        return;
       updateData(
         (prev) => ({
           ...prev,
           courses: prev.courses.map((c) => (c.id === courseId ? { ...c, ...patch } : c)),
         }),
-        immediate
+        immediate,
       );
     },
-    [updateData]
+    [updateData],
   );
 
   const deleteCourse = useCallback(
     (courseId: string) => {
+      const current = latestDataRef.current;
+      if (
+        current.semesters.some(
+          (s) => isLocked(s) && s.id === current.courses.find((c) => c.id === courseId)?.semesterId,
+        )
+      )
+        return;
       updateData(
         (prev) => ({
           ...prev,
           courses: prev.courses.filter((c) => c.id !== courseId),
         }),
-        true
+        true,
       );
     },
-    [updateData]
+    [updateData],
   );
 
   const copyCourseStructure = useCallback(
@@ -318,12 +275,12 @@ export function useAppData() {
                   weightScale: source.weightScale,
                   components: clonedComponents,
                 }
-              : c
+              : c,
           ),
         };
       }, true);
     },
-    [updateData]
+    [updateData],
   );
 
   // --- Quản lý Cài đặt ---
@@ -337,21 +294,21 @@ export function useAppData() {
             ...patch,
           },
         }),
-        immediate
+        immediate,
       );
     },
-    [updateData]
+    [updateData],
   );
 
   // --- Sao lưu, Khôi phục, Nhập / Xuất JSON trên Cloud Firestore ---
   const createManualBackup = useCallback(
     async (label = 'manual') => {
       if (localOnly) throw new Error('Cần kết nối đám mây để thực hiện thao tác này.');
-        const meta = await createFirebaseBackup(latestDataRef.current, label);
+      const meta = await createFirebaseBackup(latestDataRef.current, label);
       await fetchBackups();
       return meta;
     },
-    [fetchBackups, localOnly]
+    [fetchBackups, localOnly],
   );
 
   const restoreBackup = useCallback(
@@ -371,7 +328,7 @@ export function useAppData() {
         throw err instanceof Error ? err : new Error('Khôi phục thất bại.');
       }
     },
-    [fetchBackups, localOnly]
+    [fetchBackups, localOnly],
   );
 
   const importDataJson = useCallback(
@@ -379,7 +336,7 @@ export function useAppData() {
       setSaveStatus('saving');
       try {
         if (localOnly) throw new Error('Cần kết nối đám mây để thực hiện thao tác này.');
-        const validated = AppDataSchema.parse(jsonPayload);
+        const validated = withProgram(AppDataSchema.parse(jsonPayload));
         await createFirebaseBackup(latestDataRef.current, 'before-import').catch(() => {});
         const saved = await saveAppDataToFirebase(validated);
         setData(saved);
@@ -393,7 +350,7 @@ export function useAppData() {
         throw err instanceof Error ? err : new Error('File JSON không hợp lệ.');
       }
     },
-    [fetchBackups, localOnly]
+    [fetchBackups, localOnly],
   );
 
   const exportDataJson = useCallback(() => {
@@ -414,7 +371,7 @@ export function useAppData() {
     setSaveStatus('saving');
     try {
       if (localOnly) throw new Error('Cần kết nối đám mây để thực hiện thao tác này.');
-        const fresh = await resetFirebaseDataToDefault(latestDataRef.current);
+      const fresh = await resetFirebaseDataToDefault(latestDataRef.current);
       setData(fresh);
       latestDataRef.current = fresh;
       setSaveStatus('saved');
@@ -428,15 +385,14 @@ export function useAppData() {
 
   return {
     data,
-    localOnly, hasDraft,
+    savePlan,
+    localOnly,
+    hasDraft,
     isLoading,
     saveStatus,
     saveError,
     backups,
-    addSemester,
     updateSemester,
-    deleteSemester,
-    addCourse,
     updateCourse,
     deleteCourse,
     copyCourseStructure,

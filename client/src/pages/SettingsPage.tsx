@@ -401,7 +401,7 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
                     className="inline-flex items-center gap-1.5 px-4 py-2 rounded-lg bg-red-600/20 hover:bg-red-600/30 border border-red-500/40 text-xs font-semibold text-red-700 transition-colors"
                   >
                     <RotateCcw className="w-4 h-4" />
-                    Khôi phục 7 môn Học kỳ 1 mặc định
+                    Đặt lại chương trình 8 học kỳ
                   </button>
                 </div>
               </div>
@@ -450,10 +450,10 @@ export const SettingsPage: React.FC<SettingsPageProps> = ({
         onClose={() => setConfirmResetOpen(false)}
         onConfirm={async () => {
           await onResetDefault();
-          showToast('Đã khôi phục dữ liệu Học kỳ 1 mặc định (7 môn UIT)!');
+          showToast('Đã khôi phục chương trình mặc định.');
         }}
         title="Khôi phục dữ liệu mặc định?"
-        description="Hệ thống sẽ tự động tạo một bản sao lưu dữ liệu hiện tại của bạn, sau đó đặt lại danh sách môn học về 7 môn mặc định của Học kỳ 1 UIT."
+        description="Hệ thống sẽ tự động tạo một bản sao lưu dữ liệu hiện tại của bạn, sau đó đặt lại 8 học kỳ, xóa điểm và kế hoạch tùy chỉnh."
         confirmLabel="Đồng ý đặt lại"
       />
 

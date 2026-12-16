@@ -6,21 +6,23 @@ import { SemestersPage } from './pages/SemestersPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CourseDetailView } from './pages/CourseDetailView';
-import { CourseModal } from './components/CourseModal';
+import { activeCourses, isLocked } from './lib/curriculum';
 import { SemesterModal } from './components/SemesterModal';
 import { Semester } from './types';
 
 export const App: React.FC = () => {
   const {
-    data, localOnly, hasDraft,
+    data,
+    localOnly,
+    hasDraft,
+    savePlan,
     isLoading,
     saveStatus,
     saveError,
     backups,
-    addSemester,
+
     updateSemester,
-    deleteSemester,
-    addCourse,
+
     updateCourse,
     deleteCourse,
     copyCourseStructure,
@@ -36,45 +38,34 @@ export const App: React.FC = () => {
   const [selectedSemesterId, setSelectedSemesterId] = useState<string>('');
   const [selectedCourseId, setSelectedCourseId] = useState<string | null>(null);
 
-
   useEffect(() => {
     window.scrollTo(0, 0);
   }, [activeTab, selectedCourseId]);
 
-  // Trạng thái Modal Thêm/Sửa Môn học
-  const [courseModalOpen, setCourseModalOpen] = useState<boolean>(false);
-  const [modalSemesterId, setModalSemesterId] = useState<string>('');
+  const studying = React.useMemo(() => data.semesters.filter(isLocked), [data.semesters]);
+  const enrolled = React.useMemo(() => activeCourses(data), [data]);
+  const [openCatalog, setOpenCatalog] = useState(false);
+  const planState = React.useRef<'clean' | 'dirty' | 'saving'>('clean');
+  const canLeave = () =>
+    planState.current === 'clean' ||
+    (planState.current === 'dirty' && window.confirm('Bỏ các thay đổi chưa lưu trong kế hoạch?'));
+  const goToPlanner = (add = false) => {
+    setOpenCatalog(add);
+    setActiveTab('semesters');
+  };
 
   // Trạng thái Modal Thêm/Sửa Học kỳ
   const [semesterModalOpen, setSemesterModalOpen] = useState<boolean>(false);
   const [editingSemester, setEditingSemester] = useState<Semester | null>(null);
 
   useEffect(() => {
-    if (isLoading) return;
-    if (!selectedSemesterId && data.semesters.length > 0) {
-      setSelectedSemesterId(data.semesters[data.semesters.length - 1].id);
-    } else if (
-      selectedSemesterId &&
-      data.semesters.length > 0 &&
-      !data.semesters.some((s) => s.id === selectedSemesterId)
-    ) {
-      setSelectedSemesterId(data.semesters[data.semesters.length - 1].id);
-    }
-  }, [data.semesters, selectedSemesterId, isLoading]);
+    if (!isLoading && !studying.some((s) => s.id === selectedSemesterId))
+      setSelectedSemesterId(studying[studying.length - 1]?.id ?? '');
+  }, [studying, selectedSemesterId, isLoading]);
 
   const selectedCourse = selectedCourseId
     ? data.courses.find((c) => c.id === selectedCourseId) || null
     : null;
-
-  const handleOpenAddCourse = (semId?: string) => {
-    setModalSemesterId(semId || selectedSemesterId || data.semesters[0]?.id || '');
-    setCourseModalOpen(true);
-  };
-
-  const handleOpenAddSemester = () => {
-    setEditingSemester(null);
-    setSemesterModalOpen(true);
-  };
 
   const handleOpenEditSemester = (semester: Semester) => {
     setEditingSemester(semester);
@@ -86,30 +77,51 @@ export const App: React.FC = () => {
       <StudyNav
         activeTab={activeTab}
         onSelectTab={(tab) => {
+          if (tab === activeTab && !selectedCourseId) return;
+          if (!canLeave()) return;
+          setOpenCatalog(false);
           setSelectedCourseId(null);
           setActiveTab(tab);
         }}
-        saveStatus={isLoading ? 'saving' : saveStatus} loading={isLoading}
+        saveStatus={isLoading ? 'saving' : saveStatus}
+        loading={isLoading}
         saveError={saveError}
-
-
       />
 
       <main className="flex-1 min-w-0 p-4 sm:p-6 lg:p-7 max-w-[1400px] pb-32 sm:pb-32 lg:pb-32 w-full mx-auto">
-        {localOnly ? <div className="mb-4 text-xs text-center text-[#3F5C4F]">
-          Bản cục bộ · {saveError || 'Chỉ lưu trên trình duyệt này.'}
-          <button className="ml-2 font-bold underline" onClick={()=>location.replace('?cloud='+Date.now())}>Thử kết nối lại</button>
-        </div> : hasDraft && !isLoading && <button className="soft mb-4" onClick={()=>location.assign('?draft='+Date.now()+'#local')}>Mở bản cục bộ</button>}
+        {localOnly ? (
+          <div className="mb-4 text-xs text-center text-[#3F5C4F]">
+            Bản cục bộ · {saveError || 'Chỉ lưu trên trình duyệt này.'}
+            <button
+              className="ml-2 font-bold underline"
+              onClick={() => location.replace('?cloud=' + Date.now())}
+            >
+              Thử kết nối lại
+            </button>
+          </div>
+        ) : (
+          hasDraft &&
+          !isLoading && (
+            <button
+              className="soft mb-4"
+              onClick={() => location.assign('?draft=' + Date.now() + '#local')}
+            >
+              Mở bản cục bộ
+            </button>
+          )
+        )}
         {isLoading ? (
           <div className="flex items-center justify-center flex-col gap-4 h-64 text-sm text-[#3F5C4F]">
             Đang tải sổ điểm…
-            <button className="soft" onClick={()=>location.replace('?draft='+Date.now()+'#local')}>Mở bản cục bộ</button>
+            <button className="soft" onClick={() => location.replace('?draft=' + Date.now() + '#local')}>
+              Mở bản cục bộ
+            </button>
           </div>
         ) : selectedCourse ? (
           <CourseDetailView
             course={selectedCourse}
             semesters={data.semesters}
-            allCourses={data.courses}
+            allCourses={enrolled}
             settings={data.settings}
             onBack={() => setSelectedCourseId(null)}
             onUpdateCourse={updateCourse}
@@ -120,49 +132,51 @@ export const App: React.FC = () => {
           <>
             {activeTab === 'dashboard' && (
               <DashboardPage
-                semesters={data.semesters}
-                courses={data.courses}
+                semesters={studying}
+                courses={enrolled}
                 settings={data.settings}
                 selectedSemesterId={selectedSemesterId}
                 onSelectSemesterId={setSelectedSemesterId}
                 onSelectCourse={(id) => setSelectedCourseId(id)}
-                onOpenAddCourse={() => handleOpenAddCourse(selectedSemesterId)}
+                onOpenAddCourse={() => goToPlanner(true)}
                 onOpenEditSemester={handleOpenEditSemester}
-                onSaveTarget={(id, targetSemesterGpa) => updateSemester(id, {targetSemesterGpa})}
+                onSaveTarget={(id, targetSemesterGpa) => updateSemester(id, { targetSemesterGpa })}
                 onUpdateCourse={updateCourse}
-                onOpenAddSemester={handleOpenAddSemester}
+                onOpenAddSemester={() => goToPlanner()}
               />
             )}
 
             {activeTab === 'semesters' && (
               <SemestersPage
-                onSelectCourse={setSelectedCourseId}
-                semesters={data.semesters}
-                courses={data.courses}
-                settings={data.settings}
-                onOpenAddSemester={handleOpenAddSemester}
-                onOpenEditSemester={handleOpenEditSemester}
-                onDeleteSemester={deleteSemester}
-                onViewSemesterInDashboard={(semId) => {
-                  setSelectedSemesterId(semId);
-                  setActiveTab('dashboard');
+                data={data}
+                localOnly={localOnly}
+                onSave={savePlan}
+                planState={planState}
+                openCatalog={openCatalog}
+                onSelectCourse={(id) => {
+                  if (canLeave()) {
+                    setOpenCatalog(false);
+                    setSelectedCourseId(id);
+                  }
                 }}
-                onAddCourseToSemester={(semId) => handleOpenAddCourse(semId)}
+                onViewSemesterInDashboard={(id) => {
+                  if (canLeave()) {
+                    setSelectedSemesterId(id);
+                    setActiveTab('dashboard');
+                  }
+                }}
+                onStarted={setSelectedSemesterId}
               />
             )}
 
             {activeTab === 'courses' && (
-              <CoursesPage
-                semesters={data.semesters}
-                courses={data.courses}
-                settings={data.settings}
-              />
+              <CoursesPage semesters={data.semesters} courses={data.courses} settings={data.settings} />
             )}
 
             {activeTab === 'settings' && (
               <SettingsPage
-                semesters={data.semesters}
-                courses={data.courses}
+                semesters={studying}
+                courses={enrolled}
                 settings={data.settings}
                 backups={backups}
                 onUpdateSettings={updateSettings}
@@ -177,20 +191,6 @@ export const App: React.FC = () => {
         )}
       </main>
 
-      {/* Modal Thêm / Sửa Môn học */}
-      <CourseModal
-        open={courseModalOpen}
-        onClose={() => setCourseModalOpen(false)}
-        semesters={data.semesters}
-        existingCourses={data.courses}
-        defaultSemesterId={modalSemesterId || selectedSemesterId}
-        defaultWeightScale={data.settings.defaultWeightScale}
-        editingCourse={null}
-        onSave={(payload) => {
-          addCourse(payload);
-        }}
-      />
-
       {/* Modal Thêm / Sửa Học kỳ */}
       <SemesterModal
         open={semesterModalOpen}
@@ -203,13 +203,9 @@ export const App: React.FC = () => {
               academicYear,
               targetSemesterGpa: targetGpa,
             });
-          } else {
-            const created = addSemester(name, academicYear, targetGpa);
-            setSelectedSemesterId(created.id);
           }
         }}
       />
     </div>
   );
 };
-

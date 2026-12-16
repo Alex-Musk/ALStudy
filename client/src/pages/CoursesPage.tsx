@@ -23,8 +23,8 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
   const [statusFilter, setStatusFilter] = useState<'all' | CourseStatus>('all');
   const [gpaFilter, setGpaFilter] = useState<'all' | 'gpa_only' | 'non_gpa' | 'retake'>('all');
   const semesterNameMap = useMemo(() => {
-    const map = new Map<string, string>();
-    semesters.forEach((s) => map.set(s.id, s.name));
+    const map = new Map<string, string>([['unassigned','· Chưa xếp kỳ']]);
+    semesters.forEach((s) => map.set(s.id, "· "+s.name+(s.stage==="planned"?" (dự kiến)":"")));
     return map;
   }, [semesters]);
 
@@ -86,7 +86,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
             onChange={(e) => setSemesterFilter(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-[#F6FBF8] border border-[#C8DED0] text-xs sm:text-sm text-[#0F291E]"
           >
-            <option value="all">Tất cả học kỳ</option>
+            <option value="all">Tất cả học kỳ</option><option value="unassigned">Chưa xếp kỳ</option>
             {semesters.map((s) => (
               <option key={s.id} value={s.id}>
                 {s.name} ({s.academicYear})

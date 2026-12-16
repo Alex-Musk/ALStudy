@@ -59,6 +59,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
   onDeleteCourse,
   onCopyStructure,
 }) => {
+  const locked=semesters.some(s=>s.id===course.semesterId && s.stage==='studying');
   const [activeSubTab, setActiveSubTab] = useState<'calc' | 'subcomponents' | 'info'>('calc');
   const [calcMode, setCalcMode] = useState<TargetCalcMode>('equal');
   const [lockedScores, setLockedScores] = useState<Record<string, string>>({});
@@ -313,14 +314,14 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         </div>
 
         <div className="flex items-center gap-2">
-          <button
+          {locked?<span className="code">Đã khóa danh sách môn</span>:<button
             type="button"
             onClick={() => setConfirmDeleteOpen(true)}
             className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-[#FFFFFF] hover:bg-red-600/20 text-xs font-medium text-red-700 border border-[#C8DED0] hover:border-red-500/50 transition-colors"
           >
             <Trash2 className="w-3.5 h-3.5" />
             Xóa môn
-          </button>
+          </button>}
         </div>
       </div>
 
@@ -1028,6 +1029,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
         <div className="bg-[#FFFFFF] border border-[#C8DED0] rounded-xl p-4 space-y-4">
           <h2 className="text-base font-bold text-[#0F291E]">Thông tin & Cấu hình môn học</h2>
 
+          <fieldset disabled={locked} className="space-y-3 disabled:opacity-75">
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
             <div>
               <label className="block text-xs font-medium text-[#3F5C4F] mb-1">Mã môn học</label>
@@ -1130,6 +1132,7 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
             </div>
           )}
 
+          </fieldset>
           {/* Sao chép cấu trúc đánh giá từ môn khác */}
           <div className="pt-3 border-t border-[#C8DED0]">
             <label className="block text-xs font-medium text-[#3F5C4F] mb-2">

@@ -38,6 +38,10 @@ export const ScoreComponentSchema = z.object({
 });
 
 export const CourseSchema = z.object({
+  category: z.enum(['general','foundation','elective','graduation','major']).optional(),
+  majorId: z.string().optional(),
+  recommendedTerm: z.number().int().positive().optional(),
+  elective: z.boolean().optional(),
   id: z.string().min(1),
   semesterId: z.string().min(1),
   code: z.string().min(1, 'Mã môn không được để trống'),
@@ -55,6 +59,8 @@ export const CourseSchema = z.object({
 });
 
 export const SemesterSchema = z.object({
+  stage: z.enum(['planned','studying']).optional(),
+  majors: z.array(z.object({id:z.string().min(1),name:z.string().trim().min(1)})).optional(),
   id: z.string().min(1),
   name: z.string().min(1, 'Tên học kỳ không được để trống'),
   academicYear: z.string().default('2024 - 2025'),

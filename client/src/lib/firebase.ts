@@ -5,13 +5,13 @@ import {
   getDoc,
   getDocs,
   getFirestore,
-  initializeFirestore,
+  runTransaction,
   limit,
   orderBy,
   query,
   setDoc,
-  Firestore,
-} from 'firebase/firestore';
+} from 'firebase/firestore/lite';
+import { withProgram, validatePlan } from './curriculum';
 import { AppData } from '../types';
 import { AppDataSchema } from './schema';
 import { createInitialAppData } from './defaults';
@@ -42,18 +42,9 @@ export interface FirebaseBackupMeta {
 
 const app = getApps().length > 0 ? getApp() : initializeApp(FIREBASE_CONFIG);
 
-// Sử dụng experimentalForceLongPolling để hoạt động ổn định cả trên giao thức file:// lẫn http://
-let firestoreInstance: Firestore;
-try {
-  firestoreInstance = initializeFirestore(app, {
-    experimentalForceLongPolling: true,
-  });
-} catch {
-  // Trường hợp Firestore đã được khởi tạo trước đó (VD: HMR)
-  firestoreInstance = getFirestore(app);
-}
-
-export const db = firestoreInstance;
+export const db = getFirestore(app);
+let cloudRevision: string | undefined;
+let writes = Promise.resolve();
 
 /**
  * Loại bỏ các trường có giá trị undefined trước khi lưu vào Cloud Firestore.
@@ -88,20 +79,22 @@ export function readLocalCache(): AppData | null {
 
 /**
  * Tải dữ liệu chính từ Cloud Firestore (`uit_gpa_data/main`).
- * Nếu chưa có trên Cloud thì tự động khởi tạo dữ liệu gốc Học kỳ 1 UIT và đẩy lên Firestore.
+ * Nếu chưa có trên Cloud thì tự động khởi tạo chương trình học mặc định và đẩy lên Firestore.
  */
 export async function loadAppDataFromFirebase(): Promise<AppData> {
   const docRef = doc(db, DATA_COLLECTION, MAIN_DOC_ID);
   const snap = await getDoc(docRef);
 
   if (!snap.exists()) {
-    const initial = sanitizeForFirestore(createInitialAppData());
+    const initial = sanitizeForFirestore(withProgram(createInitialAppData()));
     await setDoc(docRef, initial);
+    cloudRevision = initial.updatedAt;
     writeLocalCache(initial);
     return initial;
   }
 
-  const parsed = AppDataSchema.parse(snap.data());
+  const parsed = withProgram(AppDataSchema.parse(snap.data()));
+  cloudRevision = parsed.updatedAt;
   writeLocalCache(parsed);
   return parsed;
 }
@@ -115,8 +108,19 @@ export async function saveAppDataToFirebase(data: AppData): Promise<AppData> {
     updatedAt: new Date().toISOString(),
   });
   const docRef = doc(db, DATA_COLLECTION, MAIN_DOC_ID);
-  await setDoc(docRef, payload);
-  writeLocalCache(payload);
+  validatePlan(payload);
+  const write = writes.then(async () => {
+    await runTransaction(db, async (tx) => {
+      const snapshot = await tx.get(docRef);
+      if (cloudRevision !== undefined && snapshot.data()?.updatedAt !== cloudRevision)
+        throw new Error('Dữ liệu đã đổi trên thiết bị khác. Hãy tải lại trước khi lưu.');
+      tx.set(docRef, payload);
+    });
+    cloudRevision = payload.updatedAt;
+    writeLocalCache(payload);
+  });
+  writes = write.catch(() => {});
+  await write;
   return payload;
 }
 
@@ -125,7 +129,7 @@ export async function saveAppDataToFirebase(data: AppData): Promise<AppData> {
  */
 export async function createFirebaseBackup(
   data: AppData,
-  label = 'manual'
+  label = 'manual',
 ): Promise<FirebaseBackupMeta> {
   const safeLabel = label.replace(/[^a-zA-Z0-9_-]/g, '') || 'manual';
   const nowIso = new Date().toISOString();
@@ -156,11 +160,7 @@ export async function createFirebaseBackup(
  * Lấy danh sách tối đa 25 bản sao lưu mới nhất từ collection `uit_gpa_backups`.
  */
 export async function listFirebaseBackups(): Promise<FirebaseBackupMeta[]> {
-  const q = query(
-    collection(db, BACKUPS_COLLECTION),
-    orderBy('createdAt', 'desc'),
-    limit(25)
-  );
+  const q = query(collection(db, BACKUPS_COLLECTION), orderBy('createdAt', 'desc'), limit(25));
   const querySnap = await getDocs(q);
   const results: FirebaseBackupMeta[] = [];
 
@@ -180,10 +180,7 @@ export async function listFirebaseBackups(): Promise<FirebaseBackupMeta[]> {
 /**
  * Khôi phục dữ liệu từ một bản sao lưu trên Firestore (`uit_gpa_backups/{filename}`).
  */
-export async function restoreFirebaseBackup(
-  filename: string,
-  currentData?: AppData
-): Promise<AppData> {
+export async function restoreFirebaseBackup(filename: string, currentData?: AppData): Promise<AppData> {
   const backupRef = doc(db, BACKUPS_COLLECTION, filename);
   const snap = await getDoc(backupRef);
   if (!snap.exists()) {
@@ -197,16 +194,16 @@ export async function restoreFirebaseBackup(
     await createFirebaseBackup(currentData, 'before-restore').catch(() => {});
   }
 
-  return saveAppDataToFirebase(validatedData);
+  return saveAppDataToFirebase(withProgram(validatedData));
 }
 
 /**
- * Khôi phục dữ liệu về 7 môn Học kỳ 1 mặc định (có tạo bản sao lưu trước khi đặt lại).
+ * Khôi phục dữ liệu về chương trình học mặc định (có tạo bản sao lưu trước khi đặt lại).
  */
 export async function resetFirebaseDataToDefault(currentData?: AppData): Promise<AppData> {
   if (currentData) {
     await createFirebaseBackup(currentData, 'before-reset').catch(() => {});
   }
-  const initial = createInitialAppData();
+  const initial = withProgram(createInitialAppData());
   return saveAppDataToFirebase(initial);
 }

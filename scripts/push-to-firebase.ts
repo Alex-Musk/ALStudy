@@ -1,7 +1,8 @@
+import {withProgram} from '../client/src/lib/curriculum';
 import fs from 'fs/promises';
 import { existsSync } from 'fs';
 import path from 'path';
-import { terminate } from 'firebase/firestore';
+import { terminate } from 'firebase/firestore/lite';
 import { createInitialAppData } from '../client/src/lib/defaults';
 import { AppDataSchema } from '../client/src/lib/schema';
 import {
@@ -33,7 +34,7 @@ async function main() {
     `[Push Firebase] Đang đẩy dữ liệu lên dự án Firebase "${FIREBASE_PROJECT_DISPLAY_NAME}" (${FIREBASE_PROJECT_ID})...`
   );
 
-  const saved = await saveAppDataToFirebase(sourceData);
+  const saved = await saveAppDataToFirebase(withProgram(sourceData));
   const backupMeta = await createFirebaseBackup(saved, 'initial-migration');
   const verified = await loadAppDataFromFirebase();
 

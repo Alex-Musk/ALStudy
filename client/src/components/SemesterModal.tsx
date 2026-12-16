@@ -34,7 +34,7 @@ export const SemesterModal: React.FC<SemesterModalProps> = ({
       );
     } else {
       setName('');
-      setAcademicYear('2024 - 2025');
+      setAcademicYear(new Date().getFullYear()+' - '+(new Date().getFullYear()+1));
       setTargetGpa('3.5');
     }
   }, [open, editingSemester]);
@@ -102,7 +102,7 @@ export const SemesterModal: React.FC<SemesterModalProps> = ({
             type="number"
             min={0}
             max={4}
-            step="0.05"
+            step="0.01"
             value={targetGpa}
             onChange={(e) => setTargetGpa(e.target.value)}
             className="w-full px-3 py-2 rounded-lg bg-[#F6FBF8] border border-[#C8DED0] text-sm text-[#0F291E]"

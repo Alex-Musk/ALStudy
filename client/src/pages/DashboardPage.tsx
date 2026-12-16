@@ -122,7 +122,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     <section className="paper subjects">
       <div className="lineup">
         <h2><BookOpen/> Môn đang học <small>{ongoing.length}</small></h2>
-        <button className="primary" onClick={onOpenAddCourse}><Plus size={17}/>Thêm môn</button></div>
+        <button className="primary" onClick={onOpenAddCourse}><Plus size={17}/>Thêm vào kho</button></div>
 
       <p className="text-xs my-3 text-[#3F5C4F]">Nhập điểm hệ 10 rồi nhấn Enter hoặc rời ô để lưu. Chọn tên môn để xem chi tiết.</p>
       {ongoing.length ? <CourseTable courses={ongoing} settings={settings} onSelectCourse={onSelectCourse}

@@ -59,7 +59,7 @@ export interface Course {
 }
 
 export interface Semester {
-  stage?: 'planned' | 'studying';
+  stage?: 'planned' | 'ready' | 'studying';
   majors?: Major[]; // The first semester owns the program-wide specialization list.
 
   id: string;

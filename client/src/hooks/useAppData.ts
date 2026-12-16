@@ -3,7 +3,7 @@ import { v4 as uuidv4 } from 'uuid';
 import { AppData, AppSettings, Course, SaveStatus, ScoreComponent, Semester } from '../types';
 import { createInitialAppData } from '../lib/defaults';
 
-import { isLocked, withProgram, validatePlan } from '../lib/curriculum';
+import { isLocked, withProgram, validatePlan, syncGradedTerms } from '../lib/curriculum';
 import { AppDataSchema } from '../lib/schema';
 import {
   createFirebaseBackup,
@@ -144,13 +144,17 @@ export function useAppData() {
 
   const updateData = useCallback(
     (updater: (prev: AppData) => AppData, immediate = false) => {
-      const next: AppData = {
-        ...updater(latestDataRef.current),
+      const previous = latestDataRef.current;
+      const next = syncGradedTerms({
+        ...updater(previous),
         updatedAt: new Date().toISOString(),
-      };
+      });
       latestDataRef.current = next;
       setData(next);
-      void persistToFirebase(next, immediate);
+      const firstMark = next.semesters.some(
+        (s) => isLocked(s) && !previous.semesters.some((old) => old.id === s.id && isLocked(old)),
+      );
+      void persistToFirebase(next, immediate || firstMark);
     },
     [persistToFirebase],
   );

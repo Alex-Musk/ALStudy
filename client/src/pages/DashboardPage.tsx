@@ -7,6 +7,7 @@ import {
   calculateSemesterGpa,
 } from '../lib/gradeCalculator';
 import { CourseTable } from '../components/CourseTable';
+import { isLocked } from '../lib/curriculum';
 import { SemesterChart } from '../components/GradeReports';
 
 interface DashboardPageProps {
@@ -62,14 +63,16 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     [semesterCourses, settings]
   );
 
+  const started = useMemo(()=>semesters.filter(isLocked),[semesters]);
+  const enrolled = useMemo(()=>courses.filter(c=>started.some(s=>s.id===c.semesterId)),[started,courses]);
   const cumulativeSummary = useMemo(
-    () => calculateCumulativeGpa(courses, semesters, settings),
-    [courses, semesters, settings]
+    () => calculateCumulativeGpa(enrolled, started, settings),
+    [enrolled, started, settings]
   );
 
   if (!activeSemester) return <section className="paper text-center">
-    <h1>Học kỳ đầu tiên</h1>
-    <button className="primary mt-4" onClick={onOpenAddSemester}>＋ Thêm học kỳ</button>
+    <h1>Chưa có học kỳ trong bảng điểm</h1>
+    <button className="primary mt-4" onClick={onOpenAddSemester}>Chọn học kỳ từ kế hoạch</button>
   </section>;
 
   const {completedCourseCount,courseCount,totalRegisteredCredits,completedCredits} = semesterSummary;
@@ -82,7 +85,7 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
           <select aria-label="Chọn học kỳ" value={activeSemester.id} onChange={e=>{
             onSelectSemesterId(e.target.value);
           }}>
-            {semesters.map(s=><option key={s.id} value={s.id}>{s.name} · {s.academicYear}</option>)}
+            {semesters.map(s=><option key={s.id} value={s.id}>{s.name} · {s.academicYear}{isLocked(s)?'':' · Chờ nhập điểm'}</option>)}
           </select>
         </label>
         <button className="soft" aria-label="Sửa học kỳ" title="Sửa học kỳ" onClick={()=>onOpenEditSemester(activeSemester)}><Pencil size={16}/></button>
@@ -121,15 +124,15 @@ export const DashboardPage: React.FC<DashboardPageProps> = ({
     </div>
     <section className="paper subjects">
       <div className="lineup">
-        <h2><BookOpen/> Môn đang học <small>{ongoing.length}</small></h2>
+        <h2><BookOpen/> {isLocked(activeSemester)?'Môn đang học':'Môn chờ nhập điểm'} <small>{ongoing.length}</small></h2>
         <button className="primary" onClick={onOpenAddCourse}><Plus size={17}/>Thêm vào kho</button></div>
 
-      <p className="text-xs my-3 text-[#3F5C4F]">Nhập điểm hệ 10 rồi nhấn Enter hoặc rời ô để lưu. Chọn tên môn để xem chi tiết.</p>
+      <p className="text-xs my-3 text-[#3F5C4F]">{!isLocked(activeSemester) && 'Điểm đầu tiên sẽ khóa danh sách môn của kỳ. '}Nhập điểm hệ 10 rồi nhấn Enter hoặc rời ô để lưu. Chọn tên môn để xem chi tiết.</p>
       {ongoing.length ? <CourseTable courses={ongoing} settings={settings} onSelectCourse={onSelectCourse}
         onSave={(course,components)=>onUpdateCourse(course.id,{components},true)}/>
         : <p className="py-4 text-center">{courseCount?'Đã hoàn thành tất cả các môn trong kỳ! 🌱':'Chưa có môn học trong kỳ này.'}</p>}
     </section>
-    <SemesterChart {...{courses,settings,semesters}}/>
+    {!!started.length && <SemesterChart courses={enrolled} settings={settings} semesters={started}/>}
   </div>;
 };
 

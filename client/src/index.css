@@ -416,3 +416,7 @@ details[open]>summary {margin-bottom:12px}
 .term-meta {gap:4px;flex-wrap:wrap}
 .planner .term-meta span:last-child {white-space:nowrap}
 body:has(.drag-targets,.start-target) .dock {pointer-events:none;opacity:.2}
+
+.start-target.return-plan {top:auto;bottom:80px}
+.study-card[draggable=true] .code {background:#fff0dc;color:#82481d}
+.planner section[data-over=true] {border-radius:18px}

@@ -6,7 +6,7 @@ import { SemestersPage } from './pages/SemestersPage';
 import { CoursesPage } from './pages/CoursesPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { CourseDetailView } from './pages/CourseDetailView';
-import { activeCourses, isLocked } from './lib/curriculum';
+import { activeCourses, isLocked, inGradebook } from './lib/curriculum';
 import { SemesterModal } from './components/SemesterModal';
 import { Semester } from './types';
 
@@ -43,6 +43,11 @@ export const App: React.FC = () => {
   }, [activeTab, selectedCourseId]);
 
   const studying = React.useMemo(() => data.semesters.filter(isLocked), [data.semesters]);
+  const gradebook = React.useMemo(() => data.semesters.filter(inGradebook), [data.semesters]);
+  const listed = React.useMemo(
+    () => data.courses.filter((c) => gradebook.some((s) => s.id === c.semesterId)),
+    [data.courses, gradebook],
+  );
   const enrolled = React.useMemo(() => activeCourses(data), [data]);
   const [openCatalog, setOpenCatalog] = useState(false);
   const planState = React.useRef<'clean' | 'dirty' | 'saving'>('clean');
@@ -59,9 +64,9 @@ export const App: React.FC = () => {
   const [editingSemester, setEditingSemester] = useState<Semester | null>(null);
 
   useEffect(() => {
-    if (!isLoading && !studying.some((s) => s.id === selectedSemesterId))
-      setSelectedSemesterId(studying[studying.length - 1]?.id ?? '');
-  }, [studying, selectedSemesterId, isLoading]);
+    if (!isLoading && !gradebook.some((s) => s.id === selectedSemesterId))
+      setSelectedSemesterId(studying.at(-1)?.id ?? gradebook.at(-1)?.id ?? '');
+  }, [gradebook, studying, selectedSemesterId, isLoading]);
 
   const selectedCourse = selectedCourseId
     ? data.courses.find((c) => c.id === selectedCourseId) || null
@@ -121,7 +126,7 @@ export const App: React.FC = () => {
           <CourseDetailView
             course={selectedCourse}
             semesters={data.semesters}
-            allCourses={enrolled}
+            allCourses={listed}
             settings={data.settings}
             onBack={() => setSelectedCourseId(null)}
             onUpdateCourse={updateCourse}
@@ -132,8 +137,8 @@ export const App: React.FC = () => {
           <>
             {activeTab === 'dashboard' && (
               <DashboardPage
-                semesters={studying}
-                courses={enrolled}
+                semesters={gradebook}
+                courses={listed}
                 settings={data.settings}
                 selectedSemesterId={selectedSemesterId}
                 onSelectSemesterId={setSelectedSemesterId}
@@ -165,7 +170,7 @@ export const App: React.FC = () => {
                     setActiveTab('dashboard');
                   }
                 }}
-                onStarted={setSelectedSemesterId}
+                onPinned={setSelectedSemesterId}
               />
             )}
 

@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, useMemo, type DragEvent, type MutableRefObject } from 'react';
 import {
+  ArrowDown,
   ArrowUp,
   ArrowUpRight,
   BookOpen,
@@ -30,7 +31,8 @@ import {
   moveItem,
   pool,
   program,
-  startTerm,
+  setGradebookVisibility,
+  inGradebook,
   validatePlan,
   type Destination,
   type Item,
@@ -44,13 +46,13 @@ interface Props {
   data: AppData;
   localOnly: boolean;
   onSave: (data: AppData) => Promise<void>;
-  onStarted: (id: string) => void;
+  onPinned: (id: string) => void;
   onSelectCourse: (id: string) => void;
   onViewSemesterInDashboard: (id: string) => void;
   openCatalog: boolean;
   planState: MutableRefObject<'clean' | 'dirty' | 'saving'>;
 }
-type DragItem = Item | { kind: 'semester'; id: string };
+type DragItem = Item | { kind: 'semester'; id: string; fromTop: boolean };
 const toPool: Destination = { kind: 'pool', id: pool };
 const labelOf = (error: unknown) => (error instanceof Error ? error.message : 'Không thể lưu kế hoạch.');
 const normalize = (s: string) =>
@@ -63,7 +65,7 @@ export function SemestersPage({
   data,
   localOnly,
   onSave,
-  onStarted,
+  onPinned,
   onSelectCourse,
   onViewSemesterInDashboard,
   planState,
@@ -74,7 +76,8 @@ export function SemestersPage({
   const { courses, semesters, settings } = plan;
   const groups = majorsOf(plan);
   const planned = useMemo(() => semesters.filter((s) => !isLocked(s)), [semesters]);
-  const current = semesters.filter(isLocked);
+  const current = semesters.filter(inGradebook);
+
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
@@ -88,10 +91,16 @@ export function SemestersPage({
     title: string;
     description: string;
     action: () => void;
-    start?: boolean;
   } | null>(null);
   const [pick, setPick] = useState<Item | null>(null);
-  const [drag, setDrag] = useState<DragItem | null>(null);
+  const [drag, renderDrag] = useState<DragItem | null>(null);
+  // Native dragover may arrive before React paints the floating drop targets.
+  const dragSource = useRef<DragItem | null>(null);
+  function setDrag(item: DragItem | null) {
+    dragSource.current = item;
+    renderDrag(item);
+  }
+  const draggingDown = drag?.kind === 'semester' && drag.fromTop;
   const [hover, setHover] = useState('');
   const [showReference, setShowReference] = useState(false);
   const top = useRef<HTMLDivElement>(null);
@@ -136,44 +145,41 @@ export function SemestersPage({
     setError('');
     setNotice('');
   }
-  async function save(next: AppData, started?: Semester) {
+  async function save(next: AppData, afterSave?: () => void) {
     if (saving) return;
     setSaving(true);
     setError('');
     try {
       await onSave(next);
       setDraft(null);
-      if (started) {
-        onStarted(started.id);
-        top.current?.scrollIntoView({ behavior: 'smooth' });
-      }
-      setNotice(
-        (started ? started.name + ' đã khóa. ' : '') +
-          (localOnly ? 'Đã lưu bản cục bộ' : 'Đã lưu lên Firebase'),
+      const pinned = next.semesters.find(
+        (t) => t.stage === 'ready' && !data.semesters.some((old) => old.id === t.id && inGradebook(old)),
       );
+      if (pinned) onPinned(pinned.id);
+      setNotice(localOnly ? 'Đã lưu bản cục bộ' : 'Đã lưu lên Firebase');
+      if (afterSave) {
+        planState.current = 'clean';
+        afterSave();
+      }
     } catch (e) {
       setError(labelOf(e));
     } finally {
       setSaving(false);
     }
   }
-  function begin(s: Semester) {
+  function setPinned(s: Semester, visible: boolean) {
     try {
-      const next = startTerm(plan, s.id);
-      setConfirm({
-        title: 'Bắt đầu ' + s.name + '?',
-        description:
-          'Lưu kế hoạch và khóa ' +
-          roster(s).length +
-          ' môn (' +
-          credits(roster(s)) +
-          ' TC). Bạn vẫn có thể nhập điểm và chỉnh trọng số, nhưng không thể thêm, xóa hay chuyển môn sau khi bắt đầu.',
-        start: true,
-        action: () => void save(next, s),
-      });
+      const next = setGradebookVisibility(plan, s.id, visible);
+      if (draft) change(next);
+      else void save(next);
+      if (visible) top.current?.scrollIntoView({ behavior: 'smooth' });
     } catch (e) {
       setError(labelOf(e));
     }
+  }
+  function openGrades(action: () => void) {
+    if (draft) void save(plan, action);
+    else action();
   }
   function move(item: Item, dest: Destination) {
     try {
@@ -201,13 +207,17 @@ export function SemestersPage({
       },
     };
   }
-  function zone(dest: Destination | 'start') {
-    const key = dest === 'start' ? 'start' : dest.kind + dest.id;
-    const accepted = drag && (dest === 'start' ? drag.kind === 'semester' : drag.kind !== 'semester');
+  function zone(dest: Destination | 'pin' | 'unpin') {
+    const key = typeof dest === 'string' ? dest : dest.kind + dest.id;
+    const accepts = (drag: DragItem | null) =>
+      drag &&
+      (typeof dest === 'string'
+        ? drag.kind === 'semester' && (dest === 'unpin') === drag.fromTop
+        : drag.kind !== 'semester');
     return {
       'data-over': hover === key,
       onDragOver: (e: DragEvent) => {
-        if (accepted) {
+        if (accepts(dragSource.current)) {
           e.preventDefault();
           e.dataTransfer.dropEffect = 'move';
           setHover(key);
@@ -218,14 +228,15 @@ export function SemestersPage({
           setHover('');
       },
       onDrop: (e: DragEvent) => {
-        if (!accepted || !drag) return;
+        const drag = dragSource.current;
+        if (!drag || !accepts(drag)) return;
         e.preventDefault();
         e.stopPropagation();
         setDrag(null);
         setHover('');
-        if (dest === 'start') {
+        if (typeof dest === 'string') {
           const s = planned.find((t) => t.id === drag.id);
-          if (s) begin(s);
+          if (s) setPinned(s, dest === 'pin');
         } else if (drag.kind !== 'semester') move(drag, dest);
       },
     };
@@ -249,7 +260,7 @@ export function SemestersPage({
           ' TC'
         }
         {...(!locked ? draggable(item) : {})}
-        onClick={() => (locked ? onSelectCourse(c.id) : setPick(item))}
+        onClick={() => (locked ? openGrades(() => onSelectCourse(c.id)) : setPick(item))}
       >
         <span>
           <small>
@@ -306,10 +317,16 @@ export function SemestersPage({
         className={'term-card ' + (locked ? 'fixed-term' : '')}
         {...(!locked ? zone({ kind: 'term', id: s.id }) : {})}
         data-term={s.order}
-        {...(!locked ? draggable({ kind: 'semester', id: s.id }) : {})}
+        {...(!inGradebook(s) ? draggable({ kind: 'semester', id: s.id, fromTop: false }) : {})}
       >
         <div className="term-head">
-          {locked ? <LockKeyhole size={15} /> : <GripVertical size={17} />}
+          {locked ? (
+            <LockKeyhole size={15} />
+          ) : inGradebook(s) ? (
+            <BookOpen size={15} />
+          ) : (
+            <GripVertical size={17} />
+          )}
           <strong>{s.name}</strong>
           <b>{credits(rows)} TC</b>
           <button aria-label={'Sửa ' + s.name} onClick={() => setSemesterEdit(s)}>
@@ -317,6 +334,7 @@ export function SemestersPage({
           </button>
           {!locked && (
             <button
+              disabled={semesters.length === 1}
               aria-label={'Xóa ' + s.name}
               onClick={() =>
                 setConfirm({
@@ -325,7 +343,9 @@ export function SemestersPage({
                   action: () =>
                     change({
                       ...plan,
-                      semesters: semesters.filter((x) => x.id !== s.id),
+                      semesters: semesters
+                        .filter((x) => x.id !== s.id)
+                        .map((x, i) => (i === 0 ? { ...x, majors: groups } : x)),
                       courses: courses.map((c) =>
                         c.semesterId === s.id ? { ...c, semesterId: pool } : c,
                       ),
@@ -394,9 +414,18 @@ export function SemestersPage({
           )}
         </div>
         {!locked && (
-          <button className="start-term" onClick={() => begin(s)}>
-            <ArrowUp size={14} />
-            Bắt đầu học kỳ
+          <button className="start-term" onClick={() => setPinned(s, !inGradebook(s))}>
+            {inGradebook(s) ? (
+              <>
+                <ArrowDown size={14} />
+                Đưa về kế hoạch
+              </>
+            ) : (
+              <>
+                <ArrowUp size={14} />
+                Đưa lên bảng điểm
+              </>
+            )}
           </button>
         )}
       </article>
@@ -416,27 +445,38 @@ export function SemestersPage({
           Thêm học kỳ
         </button>
       </div>
-      <section className="study-area" {...zone('start')}>
+      <section className="study-area" {...zone('pin')}>
         <div className="lineup">
           <h2>
-            <GraduationCap /> Học kỳ đã bắt đầu
+            <GraduationCap /> Học kỳ trên bảng điểm
           </h2>
-          <span className="hint">Kéo thẻ học kỳ vào đây để bắt đầu và khóa danh sách môn.</span>
+          <span className="hint">
+            Kéo kỳ lên để nhập điểm. Danh sách môn chỉ khóa khi lưu điểm đầu tiên.
+          </span>
         </div>
+        {!current.length && (
+          <p className="hint">Thả học kỳ vào đây hoặc chọn “Đưa lên bảng điểm” bên dưới.</p>
+        )}
         <div className="study-grid">
           {current.map((s) => {
             const rows = roster(s),
               summary = calculateSemesterGpa(rows, settings);
             const done = summary.completedCourseCount === rows.length && rows.length > 0;
             return (
-              <article className="paper study-card" key={s.id}>
+              <article
+                className="paper study-card"
+                key={s.id}
+                data-gradebook={s.order}
+                {...(!isLocked(s) ? draggable({ kind: 'semester', id: s.id, fromTop: true }) : {})}
+                {...(!isLocked(s) ? zone({ kind: 'term', id: s.id }) : {})}
+              >
                 <div className="lineup">
                   <div>
                     <h2>
                       {s.name}
                       <span className="code">
-                        <LockKeyhole size={12} />
-                        {done ? 'Hoàn thành' : 'Đang học'}
+                        {isLocked(s) ? <LockKeyhole size={12} /> : <GripVertical size={12} />}
+                        {!isLocked(s) ? 'Chờ nhập điểm' : done ? 'Hoàn thành' : 'Đang học'}
                       </span>
                     </h2>
                     <small>{s.academicYear}</small>
@@ -479,14 +519,23 @@ export function SemestersPage({
                       {rows.length} môn · {summary.completedCourseCount} hoàn thành
                     </summary>
                     {rows.map((c) => (
-                      <button key={c.id} onClick={() => onSelectCourse(c.id)}>
+                      <button key={c.id} onClick={() => openGrades(() => onSelectCourse(c.id))}>
                         {c.code} · {c.name} ({c.credits} TC)
                       </button>
                     ))}
                   </details>
-                  <button className="open-grades" onClick={() => onViewSemesterInDashboard(s.id)}>
-                    Bảng điểm <ArrowUpRight size={15} />
+                  <button
+                    className="open-grades"
+                    onClick={() => openGrades(() => onViewSemesterInDashboard(s.id))}
+                  >
+                    {draft ? 'Lưu và mở bảng điểm' : 'Bảng điểm'} <ArrowUpRight size={15} />
                   </button>
+                  {!isLocked(s) && (
+                    <button className="open-grades" onClick={() => setPinned(s, false)}>
+                      <ArrowDown size={14} />
+                      Đưa về kế hoạch
+                    </button>
+                  )}
                 </div>
               </article>
             );
@@ -494,8 +543,21 @@ export function SemestersPage({
         </div>
       </section>
       {drag?.kind === 'semester' && (
-        <div className="start-target" {...zone('start')}>
-          <ArrowUp size={18} /> Thả tại đây để bắt đầu học kỳ
+        <div
+          className={'start-target ' + (draggingDown ? 'return-plan' : '')}
+          {...zone(draggingDown ? 'unpin' : 'pin')}
+        >
+          {draggingDown ? (
+            <>
+              <ArrowDown size={18} />
+              Thả để đưa về kế hoạch
+            </>
+          ) : (
+            <>
+              <ArrowUp size={18} />
+              Thả để đưa lên bảng điểm
+            </>
+          )}
         </div>
       )}
       {drag && drag.kind !== 'semester' && (
@@ -508,7 +570,7 @@ export function SemestersPage({
           ))}
         </div>
       )}
-      <section>
+      <section {...zone('unpin')}>
         <div className="lineup">
           <h2>
             <Layers /> Sắp xếp môn học
@@ -904,8 +966,7 @@ export function SemestersPage({
           description={confirm.description}
           onClose={() => setConfirm(null)}
           onConfirm={confirm.action}
-          danger={!confirm.start}
-          confirmLabel={confirm.start ? 'Lưu và bắt đầu' : 'Xóa'}
+          confirmLabel="Xóa"
         />
       )}
     </div>

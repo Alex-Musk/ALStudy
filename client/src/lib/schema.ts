@@ -59,7 +59,7 @@ export const CourseSchema = z.object({
 });
 
 export const SemesterSchema = z.object({
-  stage: z.enum(['planned','studying']).optional(),
+  stage: z.enum(['planned','ready','studying']).optional(),
   majors: z.array(z.object({id:z.string().min(1),name:z.string().trim().min(1)})).optional(),
   id: z.string().min(1),
   name: z.string().min(1, 'Tên học kỳ không được để trống'),

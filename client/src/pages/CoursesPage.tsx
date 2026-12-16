@@ -24,7 +24,7 @@ export const CoursesPage: React.FC<CoursesPageProps> = ({
   const [gpaFilter, setGpaFilter] = useState<'all' | 'gpa_only' | 'non_gpa' | 'retake'>('all');
   const semesterNameMap = useMemo(() => {
     const map = new Map<string, string>([['unassigned','· Chưa xếp kỳ']]);
-    semesters.forEach((s) => map.set(s.id, "· "+s.name+(s.stage==="planned"?" (dự kiến)":"")));
+    semesters.forEach((s) => map.set(s.id, "· "+s.name+(s.stage==="planned"?" (dự kiến)":s.stage==="ready"?" (chờ điểm)":"")));
     return map;
   }, [semesters]);
 

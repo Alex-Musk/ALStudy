@@ -1073,10 +1073,13 @@ export const CourseDetailView: React.FC<CourseDetailViewProps> = ({
               <label className="block text-xs font-medium text-[#3F5C4F] mb-1">Thuộc học kỳ</label>
               <select
                 value={course.semesterId}
-                onChange={(e) => onUpdateCourse(course.id, { semesterId: e.target.value }, true)}
+                onChange={(e) => {
+                  onUpdateCourse(course.id, { semesterId: e.target.value }, true);
+                  onBack();
+                }}
                 className="w-full px-3 py-2 rounded-lg bg-[#F6FBF8] border border-[#C8DED0] text-sm text-[#0F291E]"
               >
-                {semesters.map((s) => (
+                {semesters.filter(s=>s.id===course.semesterId || (!course.majorId && s.stage!=='studying')).map((s) => (
                   <option key={s.id} value={s.id}>
                     {s.name} ({s.academicYear})
                   </option>

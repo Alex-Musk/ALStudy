@@ -66,6 +66,7 @@ export const program: [number, string, string, number, Category, string?][] = [
 
 export const credits = (courses: Course[]) => courses.reduce((sum, c) => sum + c.credits, 0);
 export const isLocked = (s: Semester) => s.stage === 'studying';
+export const inGradebook = (s: Semester) => s.stage === 'ready' || isLocked(s);
 export const majorsOf = (data: AppData) => data.semesters[0]?.majors ?? [];
 export const hasMarks = (c: Course) =>
   c.components.some((p) => p.score != null || p.subComponents?.some((s) => s.score != null));
@@ -89,13 +90,32 @@ export function subject(code: string, name: string, credits: number, category: C
   };
 }
 
+// Only a real grade starts a semester. Once started, clearing a mark cannot unlock it.
+export function syncGradedTerms(data: AppData): AppData {
+  const graded = new Set(data.courses.filter(hasMarks).map((c) => c.semesterId));
+  const legacy = data.schemaVersion < 2;
+  let changed = legacy;
+  const semesters = data.semesters.map((s) => {
+    if (graded.has(s.id) && !isLocked(s)) {
+      changed = true;
+      return { ...s, stage: 'studying' as const };
+    }
+    if (legacy && isLocked(s) && !graded.has(s.id)) return { ...s, stage: 'ready' as const };
+    return s;
+  });
+  return changed ? { ...data, schemaVersion: Math.max(2, data.schemaVersion), semesters } : data;
+}
+
 // Run once on pre-planner data. Never replace existing marks, weights or IDs.
 export function withProgram(data: AppData): AppData {
-  if (data.semesters[0]?.majors) return data;
+  if (data.semesters[0]?.majors) return syncGradedTerms(data);
   const semesters: Semester[] = data.semesters.map((s, i) => ({
     ...s,
-    stage:
-      i === 0 || data.courses.some((c) => c.semesterId === s.id && hasMarks(c)) ? 'studying' : 'planned',
+    stage: data.courses.some((c) => c.semesterId === s.id && hasMarks(c))
+      ? 'studying'
+      : i === 0
+        ? 'ready'
+        : 'planned',
   }));
   const start = Number(semesters[0]?.academicYear.match(/\d{4}/)?.[0] || 2026);
   while (semesters.length < 8) {
@@ -106,7 +126,7 @@ export function withProgram(data: AppData): AppData {
       name: 'Học kỳ ' + n,
       academicYear: year + ' - ' + (year + 1),
       order: n,
-      stage: n === 1 ? 'studying' : 'planned',
+      stage: n === 1 ? 'ready' : 'planned',
       targetSemesterGpa: data.settings.targetSemesterGpa,
     });
   }
@@ -128,7 +148,7 @@ export function withProgram(data: AppData): AppData {
       courses.push(course);
     } else if (deferred && course.semesterId === semesters[0].id) course.semesterId = pool;
   }
-  return { ...data, semesters, courses };
+  return syncGradedTerms({ ...data, semesters, courses });
 }
 
 export type Item = { kind: 'course' | 'major'; id: string };
@@ -190,13 +210,10 @@ export function moveItem(data: AppData, item: Item, dest: Destination): AppData 
   return next;
 }
 
-export function startTerm(data: AppData, id: string): AppData {
-  validatePlan(data);
-  if (!data.semesters.some((s) => s.id === id && !isLocked(s))) throw Error('Kỳ này đã khóa.');
-  if (!data.courses.some((c) => c.semesterId === id))
-    throw Error('Hãy xếp môn trước khi bắt đầu học kỳ.');
-  return {
-    ...data,
-    semesters: data.semesters.map((s) => (s.id === id ? { ...s, stage: 'studying' as const } : s)),
-  };
+export function setGradebookVisibility(data: AppData, id: string, visible: boolean): AppData {
+  const term = data.semesters.find((s) => s.id === id);
+  if (!term || isLocked(term) || data.courses.some((c) => c.semesterId === id && hasMarks(c)))
+    throw Error('Học kỳ đã có điểm nên không thể chuyển về kế hoạch.');
+  const stage: Semester['stage'] = visible ? 'ready' : 'planned';
+  return { ...data, semesters: data.semesters.map((s) => (s.id === id ? { ...s, stage } : s)) };
 }
